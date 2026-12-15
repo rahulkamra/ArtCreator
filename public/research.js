@@ -315,6 +315,7 @@ function setTarget(n) {
   save();
 }
 function invalidateMix() {
+  refreshLabels(researchForm());
   delete researchForm().proposal;
   $("#proposal")?.remove();
   refreshMixAdvice(researchForm());
@@ -443,13 +444,13 @@ function toggleGame(i) {
   draw();
 }
 function planningMix(mix,guide,textOnly=false){
-  return {...mix,axes:guide.instructions,priority:guide.priority,labels:mix.labels.filter(t=>guide.clean(t)),games:mix.games.map(g=>({...g,screenshot:textOnly?undefined:g.screenshot,borrow:guide.clean(g.borrow)}))};
+  return {...mix,axes:guide.instructions,priority:guide.priority,labels:[...mix.labels],games:mix.games.map(g=>({...g,screenshot:textOnly?undefined:g.screenshot,borrow:guide.clean(g.borrow)}))};
 }
 function currentMix(f){
     const selected = (f.catalog || []).filter((g) => g.use);
     const mix = {
       camera: mixCamera(f),
-      labels: mixLabels(f.styleLabels),
+      labels: labelState(f).labels,
       axes: Object.entries(f.targets || {}).filter(([k])=>mixTraits.has(k) && (styleSubject(f)==="Characters" || !axisGroups.Characters.includes(k))).map(([k, target]) => ({
         trait: k,
         range: axes[k].slice(1),

@@ -1352,3 +1352,7 @@ dialog:has(.labelViewer){width:min(490px,94vw)}
 .labelViewer h3{margin:12px 0;text-align:center}
 .labelViewer .row{gap:8px}
 .labelViewer .row span{font-variant-numeric:tabular-nums;font-size:13px}
+ 
+.labelCard{display:flex;flex-direction:column;gap:4px}
+.labelCard .labelPick{height:auto;flex:1}
+.visualLabels button[hidden]{display:none}

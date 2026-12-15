@@ -21,7 +21,7 @@ function mixAdviceInput(f) {
     requirements: rigRule(f),
     notes: f.mixNote,
     camera: mixCamera(f),
-    labels: mixLabels(f.styleLabels),
+    labels: labelState(f).labels,
     traits,
     chosen: relevant(f.targets),
     baseline: relevant(currentScores(f)),

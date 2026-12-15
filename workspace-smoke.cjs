@@ -61,6 +61,23 @@ const {chromium}=require("playwright");
   await a.locator('.labelPick[aria-label="Vector shapes"]').click();
   assert.deepEqual(await a.evaluate(async()=>{await pending;return p.forms[0].styleLabels}),[]);
   assert.deepEqual(errors,[]);
+  await a.evaluate(()=>{
+    const f=researchForm();
+    f.catalog=["A","B"].map(title=>({title,use:true,labels:["Heroic","Gradient shading"],scores:{shading:70,steps:80}}));
+    f.targets={shading:10};
+    refreshLabels(f);
+  });
+  const flat=labels.locator('.labelPick[aria-label="Flat fills"]');
+  await flat.locator("xpath=ancestor::details[1]/summary").click();
+  assert.equal(await flat.getAttribute("aria-pressed"),"true");
+  await flat.click();
+  await a.evaluate(async()=>{await pending;const f=researchForm();f.targets.shading=80;refreshLabels(f)});
+  assert.deepEqual(await a.evaluate(()=>labelState(researchForm()).labels.sort()),["Gradient shading","Heroic"]);
+  await a.evaluate(()=>{const f=researchForm();f.targets.shading=10;refreshLabels(f)});
+  assert.equal(await flat.getAttribute("aria-pressed"),"false");
+  await flat.locator("..").locator(".labelAuto").click();
+  assert.equal(await flat.getAttribute("aria-pressed"),"true");
+  await a.evaluate(()=>pending);
   console.log("110 local examples, keyboard preview, selection, reload and deselection passed");
  }finally{
   await browser.close();

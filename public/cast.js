@@ -117,7 +117,8 @@ function selectCast(i) {
   (f.subjectNotes ??= {})[f.previewSubject] = version.bodySettings ? version.extra||"" : version.construction ?? version.extra ?? "";
   importCharacterNotes(f);
   f.mix = artMix(p.items[i].cast.mix);
-  f.styleLabels=[...(f.mix?.labels||[])];
+  f.labelOverrides=structuredClone(version.labelOverrides ?? Object.fromEntries((f.mix?.labels||[]).map(t=>[t,true])));
+  f.styleLabels=Object.keys(f.labelOverrides).filter(t=>f.labelOverrides[t]);
   f.mixNote=f.mix?.notes||"";
   for(const g of f.catalog||[]){
     const saved=f.mix?.games?.find(s=>(s.profileKey||s.url||s.title)===(g.profileKey||g.url||g.title));
@@ -270,7 +271,7 @@ async function makeCast(different = false, approved = null) {
       designDNA,
       priorities: characters.length ? lineupRule(characters) :
         "The latest feedback controls the named features. For revisions preserve the previous lineup everywhere else. Use the selected mix targets and borrow notes to interpret the reference sheets. Design rules are supporting context only.",
-      visualLabels: mix.labels.filter(t=>guide.clean(t)),
+      visualLabels: [...mix.labels],
       feedback,
       task:
         subject !== "Characters"
@@ -293,6 +294,7 @@ async function makeCast(different = false, approved = null) {
         extra: styleNotes(f),
         rules:guide.style(rules),
         summary: result.summary,
+        labelOverrides: {...manualLabels(f)},
         mix: artMix(mix),
       },
       prompt,

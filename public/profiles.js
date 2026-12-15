@@ -95,35 +95,57 @@ function labelImage(tag) {
   return "examples/" + tag.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".webp";
 }
 function selectLabels(f) {
-  const labels = mixLabels(f.styleLabels);
+  const {labels,selected,manual}=labelState(f);
   return '<details class="visualLabels"><summary>Visual labels · ' + labels.length +
-    ' selected</summary><p>Optional. Select a card to apply its label. Use the magnifier to compare examples without changing your mix.</p>' +
+    ' selected</summary><p>Mix two or more games to select labels automatically. Click a card to override it.</p><button type="button" class="resetLabels" onclick="resetLabels()" ' + (Object.keys(manual).length?'':'hidden') + '>Reset overrides</button>' +
     Object.entries(vocab).map(([family, tags], i) => {
       if (!mixTagGroups.includes(family)) return "";
       return '<details class="labelFamily"><summary>' + esc(family) +
         ' <span>' + tags.length + '</span></summary><div class="labelGrid">' +
         tags.map((tag, j) => {
-          const matches = (f.catalog || []).filter(g => g.labels?.includes(tag)).map(g => g.title);
+          const reason=labelReason(tag,selected,manual);
           return `<div class="labelCard">
             <button type="button" class="labelPick" aria-pressed="${labels.includes(tag)}" aria-label="${esc(tag)}" onclick="toggleLabel(${i},${j},this)">
               <img src="${labelImage(tag)}" alt="" loading="lazy" decoding="async" width="310" height="310">
-              <span>${esc(tag)}</span>${matches.length?'<small>'+esc(matches.join(' · '))+'</small>':''}
+              <span>${esc(tag)}</span><small>${esc(reason)}</small>
             </button>
+            <button type="button" class="labelAuto" ${tag in manual?"":"hidden"} onclick="resetLabels(this)">Use auto</button>
             <button type="button" class="labelZoom" aria-label="Preview ${esc(tag)}" onclick="previewLabel(${i},${j})">${icon('zoom-in')}</button>
           </div>`;
         }).join("") + "</div></details>";
     }).join("") + "</details>";
 }
-function toggleLabel(i, j, el) {
-  const f = researchForm(), tag = Object.values(vocab)[i][j],
-    tags = new Set(mixLabels(f.styleLabels));
-  if (!tags.delete(tag)) tags.add(tag);
-  f.styleLabels = [...tags];
-  el.setAttribute("aria-pressed", String(tags.has(tag)));
-  el.closest(".visualLabels").querySelector("summary").textContent =
-    "Visual labels · " + tags.size + " selected";
+function labelReason(tag,selected,manual){
+  if(tag in manual)return manual[tag]?"Manual · on":"Manual · off";
+  return selected.has(tag)?"Auto · "+selected.get(tag):"";
+}
+function refreshLabels(f){
+  const panel=document.querySelector(".visualLabels");
+  if(!panel)return;
+  const {labels,selected,manual}=labelState(f);
+  panel.querySelector("summary").textContent="Visual labels · "+labels.length+" selected";
+  panel.querySelector(".resetLabels").hidden=!Object.keys(manual).length;
+  for(const pick of panel.querySelectorAll(".labelPick")){
+    const tag=pick.getAttribute("aria-label");
+    pick.setAttribute("aria-pressed",String(selected.has(tag)));
+    pick.querySelector("small").textContent=labelReason(tag,selected,manual);
+    pick.nextElementSibling.hidden=!(tag in manual);
+  }
+}
+function saveOverrides(f,manual){
+  f.labelOverrides=manual;
+  f.styleLabels=Object.keys(manual).filter(t=>manual[t]);
   invalidateMix();
   save();
+}
+function resetLabels(el){
+  const f=researchForm(), manual=el?{...manualLabels(f)}:{};
+  if(el)delete manual[el.previousElementSibling.getAttribute("aria-label")];
+  saveOverrides(f,manual);
+}
+function toggleLabel(i,j,el){
+  const f=researchForm(), tag=Object.values(vocab)[i][j];
+  saveOverrides(f,{...manualLabels(f),[tag]:el.getAttribute("aria-pressed")!=="true"});
 }
 function previewLabel(i, j) {
   const [family, tags] = Object.entries(vocab)[i];
