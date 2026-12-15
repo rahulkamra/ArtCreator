@@ -1,0 +1,30 @@
+{
+  "name": "artcreator",
+  "version": "1.0.0",
+  "description": "",
+  "main": "server.js",
+  "scripts": {
+    "test": "node run-tests.cjs",
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "playwright": "^1.66.0",
+    "prettier": "^3.10.2"
+  },
+  "dependencies": {
+    "@esotericsoftware/spine-webgl": "4.0.31",
+    "lucide-static": "^1.91.0",
+    "minimatch": "^11.0.13",
+    "sharp": "^0.35.6",
+    "three": "^0.155.0"
+  },
+  "overrides": {
+    "frida": {
+      "minimatch": "11.0.8"
+    }
+  }
+}

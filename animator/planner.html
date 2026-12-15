@@ -1,0 +1,52 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Animator | Plan a rig</title>
+<style>
+*{box-sizing:border-box}body{background:#11161c;color:#f0f4f8;font:16px/1.55 system-ui;margin:5vh auto;width:min(1080px,92%)}header,nav,.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}header{justify-content:space-between}small,a{color:#83e5c3}small{font:bold 12px monospace;letter-spacing:1.5px}h1{font-size:clamp(28px,4vw,44px);letter-spacing:-1.5px;margin:28px 0 4px}p{color:#b4c2cf;margin:4px 0 20px}h2{font-size:20px;margin:24px 0 12px}button,select,input{background:#202932;color:inherit;border:1px solid #41505c;border-radius:10px;padding:12px;font:inherit;max-width:100%}button,select{cursor:pointer}button:hover{border-color:white}button[aria-pressed=true],#save{background:#8be9c8;color:#102721;border-color:#8be9c8}nav button{flex:1;text-align:left;min-width:190px}nav span{display:block;font-size:14px}main{display:grid;grid-template-columns:1.3fr 1fr;gap:32px}article{background:#1b232d;border-radius:18px;padding:24px;margin-top:24px}li{margin-bottom:9px}ol{padding-left:22px}input{width:6em}#parts button{font-size:14px;padding:8px 12px}#save{width:100%;font-weight:bold}footer{margin-top:32px} @media(max-width:800px){main{display:block}}
+</style>
+<header><small>ANIMATOR &nbsp; / &nbsp; CONCEPT STUDY</small><a href="index.html">Open elbow lab ↗</a></header>
+<h1>How does your character move?</h1><p>Choose a starting body, then add what makes it yours. This planner creates a rig brief for review.</p>
+<main><section>
+<h2>1 &nbsp; Pick a starting point</h2><nav><button id="human"><b>Humanoid</b><span>Person, golem, winged hero</span></button><button id="other"><b>Non-humanoid</b><span>Animal, creature, living object</span></button></nav>
+<h2>2 &nbsp; Choose a body plan</h2><select aria-label="Body plan" id="family"></select><p id="example"></p>
+<div class="row"><label>View <select id="view"><option>Side</option><option>Three-quarter</option><option>Front</option><option>Top</option></select></label><label>Legs <input type="number" min="0" max="64" value="2" id="legs"></label></div>
+<h2>3 &nbsp; Add moving parts</h2><div class="row" id="parts"></div>
+<h2>4 &nbsp; Pick the first motion to test</h2><select id="motion" aria-label="Motion"></select>
+</section><article aria-live="polite"><small>YOUR RIG BRIEF</small><div id="result"></div><button id="save">Download plan · JSON</button></article></main>
+<footer><a href="Workflows.md">Workflow design</a> &nbsp; · &nbsp; <a href="Research.md">Skinning research</a></footer>
+<script>
+const $=id=>document.getElementById(id)
+const bodies=[
+['Upright figure','Use when shoulders and pelvis drive the pose.',2,'Mark pelvis, chest, head and paired joints. Confirm left and right, then fit the reach.','Rigid hands and shoes, weighted shirt, overlapping elbows.','Crouch while reaching across the chest. Check the shoulder seam and knee direction.','Reach',''],
+['Four-legged','Fox, horse or dragon',4,'Mark chest and pelvis separately. Trace front and rear chains to each paw.','Bridge the trunk with a mesh. Separate near and far legs and articulate the paws.','Lower the chest with all paws planted. Watch the shoulder slide and far leg order.','Trot','Tail'],
+['Two-legged creature','Raptor, bird or walking mushroom',2,'Place the main mass over the feet. Mark each bend from hip to toes.','Use an independent torso and overlapping leg segments.','Lean forward on one planted foot. Check balance and toe roll.','Hop',''],
+['Many-legged','Spider, beetle or centipede',8,'Place attachment points around the body. Number legs along each side.','Reuse a segmented leg with a separate contact target and depth per copy.','Lift one support group. Look for crossed legs and simultaneous slips.','Step sequence',''],
+['Flexible body','Snake, worm or sea serpent',0,'Trace the centerline and set width along its length.','Bind cross sections to adjacent chain bones. Preserve spacing along the curve.','Make a tight S and check the inside edges and texture spacing.','Slither',''],
+['Flying or floating','Bat, flying fish or hovering spirit',0,'Place the body pivot and mark the lift direction. Remove wings for a floating spirit.','Keep the trunk stable and separate moving appendages.','Check the highest and lowest poses for occlusion and abrupt reversals.','Hover','Wings'],
+['Soft body','Slime or bouncing dumpling',0,'Mark the base, crown and face anchor.','Use a small mesh cage with a protected face region.','Compress on landing. Watch the base and eye spacing.','Squash','Face'],
+['Custom assembly','Treasure chest, wheel or unfamiliar creature',0,'Mark a root, rigid pieces, hinges and any flexible spans.','Start with rigid pivots. Mesh only spans that should bend.','Rotate each hinge to both stops and check hidden surfaces.','Pivot','']]
+const parts={Wings:'Fold and extend each wing. Check leading edges and membrane overlap.',Tail:'Turn the base first. Check delayed tip motion and floor clearance.',Face:'Keep eye spacing stable during the deepest bend.',Hair:'Delay tips during a quick stop and check the silhouette.',Arms:'Fit shoulder, elbow and wrist. Check cross-body reach.',Tentacles:'Add independent tapered paths. Check crossings and tip control.',Hinges:'Mark rotation stops and test both limits.'}
+const tests={Reach:'Hold the hand on a target as the chest moves.',Trot:'Alternate diagonal contacts and inspect paw drift.',Hop:'Compare compression, takeoff and landing.',Slither:'Follow the leading bend down the chain.',Hover:'Ease through lift and settle with a delayed body response.',Squash:'Keep the base planted while widening the body.',Pivot:'Swing around the chosen hinge without stretching.',Idle:'Compare loop start and end velocity.',Walk:'Review each plant, transfer and release in world space.','Step sequence':'Assign explicit contact groups and scrub one cycle.',Flap:'Compare downstroke and folded recovery.'}
+let human=false,chosen,plan
+function options(id,items){$(id).replaceChildren(...items.map(([name,value])=>new Option(name,value)))}
+function route(h){human=h;for(let id of ['human','other'])$(id).setAttribute('aria-pressed',h===(id==='human'));options('family',bodies.map((b,i)=>[b[0],i]).filter(([,i])=>h?!i:i));reset()}
+function reset(){let b=bodies[$('family').value];$('legs').value=b[2];chosen=new Set(b[7]?[b[7]]:[]);$('example').textContent=b[1];render(true)}
+function render(fresh=false){
+let [name,,n,fit,skin,stress,clip]=bodies[$('family').value],count=$('legs').valueAsNumber,view=$('view').value
+$('parts').replaceChildren(...Object.keys(parts).filter(k=>!human||k!=='Arms').map(k=>{let btn=document.createElement('button');btn.textContent=k;btn.setAttribute('aria-pressed',chosen.has(k));btn.onclick=()=>{chosen.has(k)?chosen.delete(k):chosen.add(k);render();[...$('parts').children].find(b=>b.textContent===k).focus()};return btn}))
+let old=$('motion').value,custom=count!==n,clips=new Set([custom?'Idle':clip,'Idle'])
+if(count>0)clips.add(count===2||count===4?'Walk':'Step sequence')
+if(chosen.has('Wings'))clips.add('Flap')
+if(chosen.has('Arms')||human)clips.add('Reach')
+options('motion',[...clips].map(k=>[k,k]));if(!fresh&&clips.has(old))$('motion').value=old
+let motion=$('motion').value
+if(custom){name+=' • custom supports';fit='Mark the main mass and map all support points manually. Disable the default leg template.';skin='Separate each moving piece and define its pivot or flexible chain.';stress='Review balance and occlusion at both pose extremes.'}
+let checks=[fit,view==='Side'||view==='Three-quarter'?'Separate near and far layers. Repaint surfaces exposed when limbs lift.':'Confirm depth, symmetry and parts that need alternate drawings.',skin,stress,...[...chosen].map(k=>parts[k]),tests[motion],'Replay without overlays at final size. Compare the approved silhouette with exported playback.']
+plan={type:'rig-planning-brief',version:1,route:human?'Humanoid':'Non-humanoid',body:name,view,legs:count,extras:[...chosen],motion,checks}
+$('result').innerHTML='<h2>'+name+' · '+motion+'</h2><ol>'+checks.map(t=>'<li>'+t+'</li>').join('')+'</ol>'
+$('save').disabled=!$('legs').checkValidity()||!Number.isInteger(count)
+}
+$('legs').required=true;$('human').onclick=()=>route(true);$('other').onclick=()=>route(false);$('family').onchange=reset
+for(let id of ['legs','motion','view'])$(id).oninput=()=>render()
+$('save').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(plan,null,2)],{type:'application/json'}));a.download='rig-brief.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+route(false)
+</script></html>

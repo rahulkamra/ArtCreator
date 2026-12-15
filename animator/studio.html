@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>Animator — Character studio</title>
+<style>
+#workflow{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;background:#172838;color:white;padding:12px 16px;border-radius:12px;margin-bottom:12px;font-size:14px}
+#workflow small{display:block;color:#bdd1df;margin-top:4px}
+#workflow strong{color:#ffda85}
+#workflow div:nth-child(2){flex:1 1 260px}
+#workflow button{background:#91efd9;color:#102939;font-weight:700}
+#tabs button.done:before{content:"✓ ";color:#158065}
+#tabs button:disabled,#tabs button:disabled:hover{opacity:.42;cursor:not-allowed;box-shadow:none;transform:none}
+#tabs button:disabled::before{content:"🔒";font-size:.76em;filter:grayscale(1);margin-right:4px}
+*{box-sizing:border-box}body{margin:0;background:#fbf3ce;color:#17202b;font:14px/1.5 'Segoe UI',sans-serif}main{width:min(1400px,95%);margin:auto}header,nav,.row,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{justify-content:space-between;padding:16px 0;border-bottom:1px solid #18253529}b{font-size:16px}small,label{font-weight:600;font-size:12px}small{letter-spacing:1.2px}a{color:inherit}button,select,input,textarea{font:inherit;color:inherit;background:#fffbea;border:1px solid #c9c4aa;border-radius:6px;padding:8px 11px;max-width:100%}button,select{cursor:pointer;font-weight:600}button:hover{border-color:#15202d}button.active,.primary{background:#16202c;color:white;border-color:#16202c}button:disabled{opacity:.4;cursor:default}h1{font-size:29px;letter-spacing:-1px;margin:14px 0 2px}p{margin:6px 0 15px;color:#55584e}h2{margin:0 0 10px;font-size:20px}section{display:grid;grid-template-columns:2fr 1fr;border:1px solid #c6bea1;border-radius:10px;overflow:hidden;background:#fffae4}
+nav{padding:6px;gap:4px;border-bottom:1px solid #cdc6a8}nav button{flex:1;font-size:13px;padding:9px 5px}
+#stage{position:relative;background:radial-gradient(ellipse at center,#27394a,#101924 85%);height:clamp(430px,64vh,780px);display:grid;place-items:center;overflow:hidden}canvas{display:block;width:100%;height:100%;position:absolute;object-fit:contain;touch-action:none;cursor:crosshair}#stage:fullscreen{height:100vh}#tools,#layers{position:absolute;top:12px;left:12px}#tools{right:12px;pointer-events:none}#tools button{pointer-events:auto;font-size:12px;padding:6px 10px}#tools .active{background:#ffd580;color:#18212a}#layers{top:56px;max-height:68%;overflow:auto;background:#fffae4;border-radius:6px;box-shadow:0 6px 20px #0003}#layers button{padding:6px;border:0;text-align:left;font-size:12px}#layers div{display:grid;grid-template-columns:30px 1fr}#layers button+button{min-width:128px}aside{border-left:1px solid #cdc6a8;min-width:0}#panel{height:clamp(430px,64vh,780px);overflow:auto;padding:20px;display:flex;flex-direction:column;gap:12px}#panel>*{flex-shrink:0}#panel p{margin:0}#panel label{display:grid;gap:5px}textarea{width:100%;resize:vertical;min-height:88px;background:#fffef8}input[type=range]{padding:0;accent-color:#227a70;width:100%;min-width:50px}footer{padding:10px 12px}footer input{flex:1}.card{background:#fffef6;padding:14px;border:1px solid #ddd6ba;border-radius:7px}.push{margin-top:auto}.notice{background:#f4e6ac;padding:10px;border-radius:6px}.muted{font-size:12px;color:#606662}#hint{margin:10px 0}#toast{position:fixed;bottom:18px;background:#15202d;color:white;padding:14px 20px;left:50%;transform:translateX(-50%);border-radius:10px;z-index:5}#toast:empty{display:none}dialog{background:#fffae4;border:none;border-radius:14px;padding:28px;width:min(520px,95%)}dialog::backdrop{background:#09152699}dialog button{width:100%;margin-top:8px;text-align:left}#counter{font-variant-numeric:tabular-nums}
+@media(max-width:850px){section{grid-template-columns:1fr}#panel{height:auto}#stage{height:52vh;min-height:335px}h1{font-size:23px}header{gap:12px}button{font-size:12px}#layers{max-height:56%}}
+body{background:#f8f8f5;color:#242821;font-family:system-ui,sans-serif}
+button,select,input,textarea,section{background:white;border-color:#d7dcd2}
+button.active,.primary{background:#214b34;color:white;border-color:#214b34}
+button:focus-visible{outline:3px solid #e56534;outline-offset:2px}
+header{gap:10px}
+@media(max-width:650px){#cards{grid-template-columns:1fr!important}h1{font-size:23px}}
+</style>
+<main><header><div class=row><b>◈ &nbsp; Animator</b> &nbsp; / &nbsp; Character studio</div><div class=row><button id=newBtn>+ New</button><button id=open>Open</button><button id=save>Save project</button><button class=primary id=export>Download Spine 4.3 ↓</button></div></header>
+<h1 id=title></h1><p id=hint></p>
+<div id=workflow role=status aria-live=polite></div>
+<section><div><nav id=tabs></nav><div id=stage><canvas width=720 height=560></canvas><div id=tools class=row></div><div id=layers></div></div><footer><button id=play>▶ Play</button><input aria-label=Timeline type=range id=time min=0 max=1000 value=0><span id=counter></span><select aria-label="Playback speed" id=speed><option>0.5×</option><option selected>1×</option><option>1.5×</option></select></footer></div><aside><nav id=side></nav><div id=panel></div></aside></section>
+<footer><small>LOCAL WORKSPACE</small> · <a href="planner.html">Body planner</a> · <a href="index.html">Elbow lab</a> · <a href="Guide.md">Guide</a><span style="margin-left:auto">Save a project before closing this page.</span></footer></main>
+<dialog id=chooser><h2>New character</h2><p>Choose a starting rig, then keep the sample or import your own artwork. Save any edits before switching.</p><small>HUMANOID</small><button id=person>Courier · upright figure</button><br><br><small>NON-HUMANOID</small><button id=tomato>Tomato · original illustration</button><button id=cat>Ember · four-legged cat</button><button id=snake>Ripple · flexible body</button><button onclick="this.parentNode.close()">Cancel</button></dialog><div id=toast role=status></div>
+<script src="fflate.js"></script><script src="rig.js"></script><script src="tomato-source.js"></script><script src="tomato-rig.js"></script><script src="geometry.js"></script><script src="mesh.js"></script><script src="editor.js"></script><script src="ai.js"></script><script src="burst.js"></script><script src="review.js"></script><script src="studio.js"></script><script src="history.js"></script><script src="library.js"></script></html>
+
+
+
+
+
+
+
+

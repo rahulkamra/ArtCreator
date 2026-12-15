@@ -1,0 +1,37 @@
+const launchTest=require("./run-tests.cjs");
+if(!process.env.STUDIO_TEST_RUN)process.exit(launchTest(["workspace-smoke.cjs"])?0:1);
+const fs=require("node:fs"),os=require("node:os"),path=require("node:path"),assert=require("node:assert/strict");
+const {chromium}=require("playwright");
+(async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"studio-save-"));
+ const port=24376,url="http://127.0.0.1:"+port;
+ const browser=await chromium.launch({channel:"chrome"});
+ let child;
+ try{
+  fs.writeFileSync(path.join(dir,"server.js"),fs.readFileSync("server.js","utf8").replaceAll("4376",String(port)));
+  fs.writeFileSync(path.join(dir,"research-client.js"),"module.exports={games:async()=>[]}");
+  fs.mkdirSync(path.join(dir,"public"));
+  for(const name of fs.readdirSync("public").filter(n=>/\.(js|html|css)$/.test(n)))fs.copyFileSync("public/"+name,path.join(dir,"public",name));
+  child=require("node:child_process").spawn(process.execPath,["server.js"],{cwd:dir,windowsHide:true});
+  await new Promise((resolve,reject)=>{child.once("exit",reject);setTimeout(resolve,500)});
+  const a=await browser.newPage(),b=await browser.newPage();
+  for(const page of [a,b]){
+   page.setDefaultTimeout(4000);
+   await page.goto(url);
+   await page.waitForSelector(".projectActions button");
+  }
+  await a.evaluate(async()=>{db.games.push(fresh("Test draft"));switchTo(db.games.length-1);await pending});
+  let message="";
+  b.on("dialog",async d=>{message=d.message();await d.dismiss()});
+  await b.evaluate(async()=>{await save()});
+  assert.match(message,/another tab/);
+  await a.reload();
+  await a.waitForSelector(".projectActions button");
+  assert.equal(await a.evaluate(()=>p.name),"Test draft");
+  console.log("Stale save blocked and new project retained after refresh");
+ }finally{
+  await browser.close();
+  if(child&&child.exitCode===null){child.kill();await new Promise(resolve=>child.once("exit",resolve))}
+  if(!process.env.STUDIO_TEST_RUN)fs.rmSync(dir,{recursive:true,force:true});
+ }
+})().catch(e=>{console.error(e);process.exitCode=1});

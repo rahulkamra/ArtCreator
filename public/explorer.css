@@ -1,0 +1,157 @@
+.findbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.findbar input[type="search"] {
+  flex: 1;
+  min-width: 180px;
+  margin: 0;
+}
+.findFile {
+  cursor: pointer;
+  border: 1px solid #dcded4;
+  border-radius: 9px;
+  padding: 9px 13px;
+  margin: 0;
+  background: white;
+}
+.findFile input {
+  display: none;
+}
+.findLayout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+#findFilters {
+  padding: 16px;
+  margin-top: 12px;
+}
+#findFilters label {
+  display: block;
+  margin: 12px 0;
+}
+#findFilters select {
+  width: 100%;
+  margin-top: 4px;
+}
+#findTypes button.active {
+  background: #234932;
+  color: white;
+}
+#findResults {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+  gap: 12px;
+}
+#findResults h3,
+#findResults p {
+  grid-column: 1/-1;
+}
+#findResults .findCard {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  align-items: stretch;
+  justify-content: flex-start;
+  white-space: normal;
+  padding: 9px;
+  gap: 5px;
+  min-width: 0;
+  height: auto;
+  overflow-wrap: anywhere;
+}
+.findCard img {
+  width: 100%;
+  height: 150px;
+  object-fit: contain;
+  background: #f3f2eb;
+  border-radius: 7px;
+}
+.findCard strong {
+  line-height: 1.35;
+}
+.findCard small,
+#findFilters small,
+.researchCheck small {
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: #61685e;
+  font-weight: 400;
+}
+#findMore {
+  margin: 18px 0;
+}
+.findDetail img {
+  display: block;
+  width: 100%;
+  height: min(36vh, 345px);
+  object-fit: contain;
+  background: #f3f2eb;
+  border-radius: 10px;
+}
+.researchCheck {
+  background: white;
+  border: 1px solid #dcded4;
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+}
+.researchCheck summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.researchCheck .checkRow {
+  display: flex;
+  gap: 14px;
+  padding: 8px 0;
+  border-bottom: 1px solid #eee;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.checkRow b {
+  width: 130px;
+}
+.checkRow .pendingCheck {
+  color: #9b461d;
+}
+@media (max-width: 850px) {
+  .findLayout {
+    grid-template-columns: 1fr;
+  }
+  #findFilters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  #findFilters label {
+    margin: 0;
+  }
+}
+dialog:has(.explorerPlayer) {
+  width: min(1040px, 96vw);
+  max-width: 96vw;
+  max-height: 95vh;
+}
+.explorerPlayer #rigLibrary {
+  margin: 10px 0;
+  padding: 12px;
+}
+.explorerPlayer #rigLibrary .catalog {
+  max-height: min(47vh, 510px);
+}
+.explorerPlayer #rigLibrary h3 {
+  margin: 0 0 8px;
+}
+.explorerPlayer select[hidden] {
+  display: none !important;
+}
+@media (max-width: 720px) {
+  .explorerPlayer #rigLibrary .catalog {
+    max-height: 110px;
+  }
+}

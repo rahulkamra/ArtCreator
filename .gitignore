@@ -1,0 +1,10 @@
+node_modules/
+requests/
+uploads/
+state.*
+.tools/
+.cache/
+research-games/
+.local/
+*.log
+.env*

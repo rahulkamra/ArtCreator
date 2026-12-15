@@ -1,0 +1,55 @@
+<!doctype html><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Animator • Elbow study</title>
+<style>
+*{box-sizing:border-box}body{background:#101419;color:#eef3f5;font:15px system-ui;margin:5vh auto;padding:0 4%;max-width:1250px}
+header,footer,section,nav{display:flex;align-items:center;gap:20px;flex-wrap:wrap}header,footer{justify-content:space-between}
+b,small{font:600 12px monospace;letter-spacing:1.5px;color:#7be5c0}h1{letter-spacing:-1.6px;font-size:36px;margin:24px 0 6px}p,footer{color:#aab7c4;line-height:1.6}p{margin:0 0 26px}
+article,nav{background:#1a212a;border:1px solid #33404c;border-radius:16px;padding:20px}article{flex:1;min-width:min(100%,370px)}h2{font-size:18px;margin:0}svg{width:100%;display:block;background:radial-gradient(#35414d 1px, transparent 1px) center/18px 18px;margin:16px 0;border-radius:8px}
+nav{margin:20px 0}button{background:#82edc7;color:#102d28;border:0;border-radius:9px;font:bold 14px system-ui;padding:12px 20px;cursor:pointer}input{accent-color:#74e4be;vertical-align:middle}#angle{flex:1;min-width:110px}output{width:45px}strong{color:white}footer{font-size:13px}a{color:#86eac8}
+</style>
+<header><b>ANIMATOR &nbsp; / &nbsp; RIG LAB</b><a href="Research.md">Research notes ↗</a></header>
+<h1>Keeping shape through a bend</h1><p>One sleeve, two bones. Watch the striped fabric around the elbow as the wrist rises.</p>
+<section></section>
+<nav><button id="play">Play sweep</button><label for="angle">Bend</label><input id="angle" type="range" min="0" max="125" value="110"><output></output>
+<label><input type=checkbox id="bones" checked> Bones</label><label><input type=checkbox id="mesh"> Mesh</label><label><input type=checkbox id="weights"> Bind weights</label></nav>
+<p id="note"></p>
+<script>
+const $=s=>document.querySelector(s),labels=['Linear blend','Rounded corrective']
+$('section').innerHTML=labels.map((x,i)=>'<article><h2><small>0'+(i+1)+'</small> &nbsp; '+x+'</h2><svg viewBox="0 0 440 272"></svg><footer></footer></article>').join('')
+function draw(){
+let a=+$('#angle').value*Math.PI/180,c=Math.cos(a),s=Math.sin(a)
+$('output').value=$('#angle').value+'°'
+let weight=x=>{let t=Math.min(1,Math.max(0,.5+x/120));return t*t*(3-2*t)}
+document.querySelectorAll('article').forEach((el,i)=>{
+function pt(x,y){
+let w=weight(x),X=x*(1-w)+(x*c+y*s)*w,Y=y*(1-w)+(y*c-x*s)*w
+if(i&&Math.abs(x)<80){
+let t=(x+80)/160,u=1-t,d=Math.hypot(u+t*c,t*s)
+X=80*(t*t*c-u*u)+y*t*s/d
+Y=-80*t*t*s+y*(u+t*c)/d
+}
+return [222+X,188+Y]}
+let art='',bad=0,min=Infinity
+for(let x=-150;x<150;x+=10)for(let y=-18;y<18;y+=9){
+let A=pt(x,y),B=pt(x+10,y),C=pt(x+10,y+9),D=pt(x,y+9)
+for(let [p,q,r] of [[A,B,C],[A,C,D]]){
+let ratio=((q[0]-p[0])*(r[1]-p[1])-(r[0]-p[0])*(q[1]-p[1]))/90
+min=Math.min(min,ratio);if(ratio<=0)bad++
+let color=ratio<=0?'#ff3967':$('#weights').checked?'hsl('+(190+100*weight(x+5))+' 72% 64%)':x>=120?'#82e7c2':Math.abs(x+5)<11||x===100?'#ffe2a1':y>=9?'#d7613e':'#ff9059'
+art+='<polygon points="'+[p,q,r].join(' ')+'" fill="'+color+'" stroke="'+($('#mesh').checked?'#19212c':color)+'" stroke-width=".85"/>'
+}}
+let wrist=pt(150,0),j=[[72,188],[222,188],wrist]
+art='<circle cx="72" cy="188" r="29" fill="#bc5037"/><g transform="translate('+wrist+') rotate('+(-$('#angle').value)+')" fill="#d3f5eb"><rect y="-16" width="40" height="32" rx="15"/><rect x="5" y="-23" width="15" height="20" rx="7"/></g>'+art
+if($('#bones').checked)art+='<polyline points="'+j.join(' ')+'" fill="none" stroke="#102033" stroke-width="3" stroke-dasharray="6 4"/>'+j.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="6" fill="white" stroke="#102033" stroke-width="3"/>').join('')
+el.querySelector('svg').innerHTML=art
+el.querySelector('footer').innerHTML='Width <strong>'+Math.round(100*Math.hypot(...pt(0,18).map((v,k)=>v-pt(0,-18)[k]))/36)+'%</strong> Min area <strong>'+Math.round(100*min)+'%</strong> Shift <strong>'+Math.hypot(pt(0,0)[0]-222,pt(0,0)[1]-188).toFixed(1)+' px</strong> Flips <strong>'+bad+'</strong>'
+})
+$('#note').textContent=$('#weights').checked?'Cyan → violet shows upper arm → forearm influence before correction.':'Width and minimum signed triangle area are relative to rest. Shift measures the distance from the sleeve midpoint to the joint. Pink marks inverted triangles. The corrective rounds the corner and shifts the sleeve away from the elbow pivot.'
+}
+let running=false,start
+function step(now){if(!running)return;$('#angle').value=Math.round(62.5*(1-Math.cos((now-start)/850)));draw();requestAnimationFrame(step)}
+function pause(){running=false;$('#play').textContent='Play sweep'}
+$('#play').onclick=()=>{if(running)return pause();running=true;start=performance.now()-850*Math.acos(1-$('#angle').value/62.5);$('#play').textContent='Pause';requestAnimationFrame(step)}
+document.querySelectorAll('input').forEach(e=>e.oninput=()=>{if(e.id==='angle')pause();draw()});draw()
+</script>
+
