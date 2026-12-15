@@ -91,49 +91,71 @@ function packageGroup(item, fallback = "unsorted") {
     ? "other"
     : fallback;
 }
+function labelImage(tag) {
+  return "examples/" + tag.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".webp";
+}
 function selectLabels(f) {
   const labels = mixLabels(f.styleLabels);
-  return (
-    "<details><summary>Visual labels · " +
-    labels.length +
-    " selected</summary><p>Choose any combination. A technique, mood and setting can coexist. The examples beside each label come from linked studies.</p>" +
-    Object.entries(vocab)
-      .map(
-        ([family, tags], i) => !mixTagGroups.includes(family) ? "" :
-          "<details><summary>" +
-          esc(family) +
-          "</summary><div class=chips>" +
-          tags
-            .map((s, j) => {
-              const games = (f.catalog || [])
-                .filter((g) => g.labels?.includes(s))
-                .map((g) => g.title);
-              return btn(
-                s + (games.length ? " · " + games.join(", ") : ""),
-                "toggleLabel(" + i + "," + j + ",this)",
-                "",
-                labels.includes(s) ? "active" : "",
-              );
-            })
-            .join("") +
-          "</div></details>",
-      )
-      .join("") +
-    "</details>"
-  );
+  return '<details class="visualLabels"><summary>Visual labels · ' + labels.length +
+    ' selected</summary><p>Optional. Select a card to apply its label. Use the magnifier to compare examples without changing your mix.</p>' +
+    Object.entries(vocab).map(([family, tags], i) => {
+      if (!mixTagGroups.includes(family)) return "";
+      return '<details class="labelFamily"><summary>' + esc(family) +
+        ' <span>' + tags.length + '</span></summary><div class="labelGrid">' +
+        tags.map((tag, j) => {
+          const matches = (f.catalog || []).filter(g => g.labels?.includes(tag)).map(g => g.title);
+          return `<div class="labelCard">
+            <button type="button" class="labelPick" aria-pressed="${labels.includes(tag)}" aria-label="${esc(tag)}" onclick="toggleLabel(${i},${j},this)">
+              <img src="${labelImage(tag)}" alt="" loading="lazy" decoding="async" width="310" height="310">
+              <span>${esc(tag)}</span>${matches.length?'<small>'+esc(matches.join(' · '))+'</small>':''}
+            </button>
+            <button type="button" class="labelZoom" aria-label="Preview ${esc(tag)}" onclick="previewLabel(${i},${j})">${icon('zoom-in')}</button>
+          </div>`;
+        }).join("") + "</div></details>";
+    }).join("") + "</details>";
 }
 function toggleLabel(i, j, el) {
-  const f = researchForm(),
-    tag = Object.values(vocab)[i][j],
+  const f = researchForm(), tag = Object.values(vocab)[i][j],
     tags = new Set(mixLabels(f.styleLabels));
   if (!tags.delete(tag)) tags.add(tag);
   f.styleLabels = [...tags];
-  el.classList.toggle("active", tags.has(tag));
-  el.closest("details").parentElement.querySelector("summary").textContent =
+  el.setAttribute("aria-pressed", String(tags.has(tag)));
+  el.closest(".visualLabels").querySelector("summary").textContent =
     "Visual labels · " + tags.size + " selected";
   invalidateMix();
   save();
 }
+function previewLabel(i, j) {
+  const [family, tags] = Object.entries(vocab)[i];
+  const picks = document.querySelectorAll(".labelFamily")[mixTagGroups.indexOf(family)].querySelectorAll(".labelPick");
+  modal(family, `<div class="labelViewer">
+    <img alt=""><h3 aria-live="polite"></h3>
+    <div class="row"><button aria-label="Previous example">${icon('chevron-left')}</button>
+    <span></span><button aria-label="Next example">${icon('chevron-right')}</button>
+    <button class="primary push"></button></div></div>`);
+  const viewer = dlg.querySelector(".labelViewer");
+  const [prev, next, choose] = viewer.querySelectorAll("button");
+  function show(index) {
+    j = (index + tags.length) % tags.length;
+    const img = viewer.querySelector("img");
+    img.src = labelImage(tags[j]);
+    img.alt = tags[j];
+    viewer.querySelector("h3").textContent = tags[j];
+    viewer.querySelector("span").textContent = (j+1)+" / "+tags.length;
+    choose.textContent = picks[j].getAttribute("aria-pressed")==="true" ? "Remove label" : "Select label";
+  }
+  prev.onclick = () => show(j-1);
+  next.onclick = () => show(j+1);
+  choose.onclick = () => { picks[j].click(); show(j); };
+  const keys = e => {
+    if (e.key==="ArrowRight") next.click();
+    if (e.key==="ArrowLeft") prev.click();
+  };
+  dlg.addEventListener("keydown",keys);
+  dlg.addEventListener("close",()=>dlg.removeEventListener("keydown",keys),{once:true});
+  show(j);
+}
+
 function scorecard(g) {
   const scores = g.report.scores || {};
   return (

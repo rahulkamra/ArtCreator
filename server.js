@@ -148,6 +148,7 @@ http
       }
       if(file(path)&&!fs.existsSync(path)&&path.startsWith("uploads/"))await research.asset(path);
       const p =
+        (/^examples\/[a-z0-9-]+\.webp$/.test(path) && "public/" + path) ||
         (path === "three.js" && require.resolve("three").replace("three.cjs","three.min.js")) || file(path) ||
         (/^requests\/[a-f0-9-]{36}\/ref-\d+\.(png|jpg|webp)$/.test(path) && path) ||
         (/^icons\/[a-z0-9-]+\.svg$/.test(path)
