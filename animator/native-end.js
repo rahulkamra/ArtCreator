@@ -100,6 +100,20 @@ if(!bridge.preview&&bones.length===15&&bones[14].name==='Straight knight sword'&
   toolbar.append(addCycles)
  }
 }
+if(!bridge.preview&&step===4){
+ const attack=clips.find(c=>c.name==='Sword attack'&&c.orderFrames&&c.partScales)
+ const walk=clips.find(c=>c.name==='Walk'&&c.orderFrames)
+ if(attack&&walk&&!attack.entryFrom){
+  const align=btn('Start attack from walk',async()=>{
+   try{
+    const next=walkEntry(attack,walk)
+    snapshot();clips[clips.indexOf(attack)]=next;clip=next;go(4);showBones=false;ui()
+    if(await persist()){align.remove();bridge.notice('Sword attack starts from Walk')}
+   }catch(e){bridge.error(e)}
+  })
+  toolbar.append(align)
+ }
+}
 function routeUndo(event){
   if(!active||!host.isConnected||bridge.preview||globalThis.document.querySelector('dialog[open]'))return
   if(event.target!==globalThis.document.body&&!event.composedPath().includes(host))return

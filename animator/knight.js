@@ -44,4 +44,32 @@ function knightCycles(bones,order){
   return {name,frames,duration:frames/60,once:false,blank:true,keys,curves,orderFrames,partScales,offsets:{},power:1}
  })
 }
-if(typeof module!=='undefined')module.exports={knightCycles}
+if(typeof module!=='undefined')module.exports={knightCycles,walkEntry}
+
+function walkEntry(attack,walk){
+ const result=structuredClone(attack),end=28
+ const ease=t=>t*t*(3-2*t)
+ for(const [id,track] of Object.entries(result.keys)){
+  const a=walk.keys[id][0]
+  if(!a||track.length<=end||track.slice(0,end+1).some((k,i)=>k[0]!==i))throw Error('Expected a fully keyed opening.')
+  for(let i=0;i<end;i++){
+   const t=i/end,u=ease(t),k=track[i]
+   const target=track[end]
+   for(let d=1;d<=3;d++){
+    const delta=d===3?(walk.offsets?.[id]||0)-(attack.offsets?.[id]||0):0
+    const start=a[d]+delta
+    const dest=Number(id)>=13?target[d]:k[d]
+    k[d]=start+(dest-start)*u
+   }
+   if(+id===2)k[2]-=18*Math.sin(Math.PI*t)**2
+   if(+id===13)k[1]-=19*Math.sin(Math.PI*t)**2
+  }
+ }
+ for(const [id,values] of Object.entries(result.partScales)){
+  const start=walk.partScales?.[id]?.[0]??1
+  for(let i=0;i<end;i++)values[i]=start+(values[end]-start)*ease(i/end)
+ }
+ result.orderFrames[0]=walk.orderFrames[0].slice()
+ result.entryFrom='Walk'
+ return result
+}
