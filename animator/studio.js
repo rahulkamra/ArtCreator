@@ -363,6 +363,7 @@ function ui(){document.body.classList.toggle("animating",step===4);buildSheet();
  action(clip.once?'Playback · once':'Playback · loop',()=>{clip.once=!clip.once;ui()})
  }else{
  add('h2',clip.name+(clip.once?' · Once':' · Loop'))
+ for(const pose of clip.poses||[])action(pose.name,()=>seekFrame(pose.frame))
  if(clip.model)add('p',clip.model+' · '+clip.description,'card')
  else if(!clip.blank)add('p','Existing sample clip. Use Generate for a new Astra animation.')
  }range('Seconds',clip.duration,.5,6,.05,v=>clip.duration=v)
@@ -415,17 +416,18 @@ function draw(clean=false){
  ctx.drawImage(tomatoVisible(sel),0,0)
  if(mask){ctx.globalCompositeOperation='source-in';ctx.fillStyle='hsl('+sel*137+' 62% 59%)';ctx.fillRect(0,0,W,H);ctx.globalCompositeOperation='source-over'}
  }
- else for(let i of (step===4&&clip.orderFrames?.[Math.round(t*clip.frames)]||order))if(bones[i].visible&&(clean||!solo||i===sel))renderPart(i,m,!clean&&mesh&&step>=3,!clean&&step===1&&mask)
+ else for(let i of (step===4&&clip.orderFrames?.[Math.round(t*clip.frames)]||order))if((step!==4||shownAt(clip,i,t*clip.frames))&&bones[i].visible&&(clean||!solo||i===sel))renderPart(i,m,!clean&&mesh&&step>=3,!clean&&step===1&&mask)
  if(step===4&&!clip.blank&&kind==='tomato'&&bones[8]?.visible&&(!solo||sel===8||clean)&&sparkIndex(t)>=0){
  let p=m[8];ctx.save();ctx.translate(...transform(bones[8],p,509,110));ctx.rotate(p.a)
  ctx.drawImage(spark(sparkIndex(t)),-80,-80);ctx.restore()
  }
  if(!broken&&!clean&&showBones)bones.forEach((b,i)=>{
+ if(step===4&&!shownAt(clip,i,t*clip.frames))return
  let p=m[i],end=boneTip(b,p,i)
  ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(...end);ctx.lineWidth=5;ctx.strokeStyle='#102333aa';ctx.stroke();ctx.lineWidth=2;ctx.strokeStyle=i===sel?'#ffdd8c':'#89e9ed';ctx.stroke()
  for(let [x,y] of [[p.x,p.y],end]){ctx.beginPath();ctx.arc(x,y,i===sel?7:5,0,tau);ctx.fillStyle='#16202c';ctx.fill();ctx.strokeStyle='#ffdb80';ctx.stroke()}
  })
- $('time').value=t*1000;refreshFrame();if(!broken&&!clean&&showBones&&step>=3)markers(m);$('counter').textContent=(t*clip.duration).toFixed(2)+' / '+clip.duration.toFixed(2)+' s'
+ $('time').value=t*1000;refreshFrame();if(!broken&&!clean&&showBones&&step>=3&&(step!==4||shownAt(clip,sel,t*clip.frames)))markers(m);$('counter').textContent=(t*clip.duration).toFixed(2)+' / '+clip.duration.toFixed(2)+' s'
 }
 function point(e){let r=canvas.getBoundingClientRect(),s=Math.min(r.width/W,r.height/H);return [(e.clientX-r.left-r.width/2)/s+W/2,(e.clientY-r.top-r.height/2)/s+H/2]}
 canvas.onpointerdown=e=>{

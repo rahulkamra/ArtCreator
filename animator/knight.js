@@ -44,7 +44,7 @@ function knightCycles(bones,order){
   return {name,frames,duration:frames/60,once:false,blank:true,keys,curves,orderFrames,partScales,offsets:{},power:1}
  })
 }
-if(typeof module!=='undefined')module.exports={knightCycles,walkEntry}
+if(typeof module!=='undefined')module.exports={lightHop,knightCycles,walkEntry,shownAt,knightDeath,bowShot}
 
 function walkEntry(attack,walk){
  const result=structuredClone(attack),end=attack.keys[13]?38:28
@@ -72,4 +72,73 @@ function walkEntry(attack,walk){
  result.orderFrames[0]=walk.orderFrames[0].slice()
  result.entryFrom='Walk';result.preserveFrom=end
  return result
+}
+
+function shownAt(c,i,f){
+ const span=c.visibility?.[i]
+ return !span||(f>=span[0]&&f<span[1])
+}
+function knightDeath(bones,walk){
+ const keys={},visibility={},frames=48
+ for(let i=0;i<bones.length;i++){
+  keys[i]=[walk.keys[i][0].slice()]
+  if(i!==14)visibility[i]=[0,33]
+ }
+ const sword=bones[14],r=3*Math.PI/180
+ const flat=-180-Math.atan2(sword.Y-sword.y,sword.X-sword.x)*180/Math.PI
+ const [,x,y,a]=keys[14][0]
+ for(let f=1;f<=frames;f++){
+  const u=Math.min(1,f/25),dx=43*u,dy=135*u*u-(f>25&&f<33?10*Math.sin((f-25)*Math.PI/8):0)
+  keys[14].push([f,x+dx*Math.cos(r)-dy*Math.sin(r),y+dy*Math.cos(r)+dx*Math.sin(r),a+(flat+3)*u])
+ }
+ return {name:'Death',frames,duration:frames/60,once:true,blank:true,power:1,offsets:{},keys,visibility,
+ orderFrames:Array.from({length:frames+1},()=>walk.orderFrames[0].slice()),
+ poses:[{name:'Release',frame:0},{name:'Ground',frame:25},{name:'Disappear',frame:33}]}
+}
+
+// Forest archer. Canvas-space grip and nock targets. Both string halves
+// terminate at the same moving nock, including between authored poses.
+function bowShot(){
+ const rows=[
+ [0,'Ready',444,314,409,354,0],
+ [12,'Nock',453,300,406,290,0],
+ [24,'Raise',503,294,360,284,0],
+ [36,'Full draw',519,283,302,273,0],
+ [40,'Hold',519,283,302,273,0],
+ [43,'Loose',515,284,468,274,0],
+ [46,'Flight',510,287,715,275,0],
+ [54,'Follow through',499,295,760,276,0],
+ [78,'Recover',444,314,409,354,0]]
+ const keys={},curves={},partScales={5:[],6:[]}
+ const add=(i,f,x,y,a=0)=>{(keys[i]??=[]).push([f,x,y,a]);curves[i]='linear'}
+ for(const [f,,x,y,n,h] of rows){
+  const pulling=f>=12&&f<=40
+  add(0,f,0,0)
+  add(1,f,x-441,y-314)
+  add(2,f,x-441,y-314)
+  add(3,f,...(pulling?[n-425,h-357]:f===0||f===78?[-16,-3]:[f===43?-151:-133,f===54?-55:-80]))
+  add(4,f,n-302,h-230)
+ }
+ for(let f=0;f<=78;f++){
+  const j=Math.max(1,rows.findIndex(row=>row[0]>=f)),a=rows[j-1],b=rows[j]
+  const [, ,x,y,n,h]=a.map((v,k)=>k===1?v:v+(b[k]-v)*(f-a[0])/(b[0]-a[0]))
+  for(const i of [5,6]){
+   const top=i===5,sx=x+(top?-1:-28),sy=y+(top?-266:212)
+   const dx=(f>=12&&f<43?n:x-47)-sx,dy=(f>=12&&f<43?h:y-10)-sy
+   add(i,f,sx-(top?440:413),sy-(top?48:526),Math.atan2(dy,dx)*180/Math.PI-(top?90:-90))
+   partScales[i].push(Math.hypot(dx,dy)/240)
+  }
+ }
+ return {name:'Bow shot',frames:78,duration:1.3,once:true,blank:true,power:1,keys,curves,partScales,offsets:{},visibility:{4:[12,47]},
+ poses:rows.map(([frame,name])=>({frame,name}))}
+}
+
+function lightHop(walk){
+ const hop=structuredClone(walk)
+ hop.name='Light hop'
+ for(const k of hop.keys[0]){
+  const u=(k[0]%(walk.frames/2))/(walk.frames*5/12)
+  if(u<1)k[2]-=72*u*(1-u)
+ }
+ return hop
 }

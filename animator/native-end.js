@@ -89,6 +89,16 @@ if(!bridge.preview&&bridge.record){
   if(!job&&bridge.launchOptions)startJob(bridge.launchOptions)
 }
 if(!bridge.preview&&bones.length===15&&bones[14].name==='Straight knight sword'&&bones[14].parent===13&&bones[13].x===272&&bones[14].x===265){
+ if(!clips.some(c=>c.name==='Death')){
+  const death=btn('Add death',async()=>{
+   if(clips.some(c=>c.name==='Death'))return
+   snapshot()
+   clip=knightDeath(bones,clips.find(c=>c.name==='Walk'&&c.orderFrames)||knightCycles(bones,order)[1])
+   clips.push(clip);go(4);showBones=false;playing=true;ui()
+   if(await persist()){death.remove();bridge.notice('Death saved')}
+  })
+  toolbar.append(death)
+ }
  const missing=()=>knightCycles(bones,order).filter(c=>!clips.some(old=>old.name===c.name))
  if(missing().length){
   const addCycles=btn('Add idle and walk',async()=>{
@@ -113,6 +123,71 @@ if(!bridge.preview&&step===4){
   })
   toolbar.append(align)
  }
+}
+if(!bridge.preview&&step===4&&bones[14]?.name==='Straight knight sword'){
+ const walk=clips.find(c=>c.name==='Walk'&&c.orderFrames)
+ if(walk)toolbar.append(btn('Battlefield preview',()=>{
+  const panel=document.createElement('dialog'),field=document.createElement('canvas')
+  panel.style.cssText='width:min(890px,94vw,124vh);max-height:94vh;box-sizing:border-box;margin:auto;inset:0;height:fit-content;padding:14px;border:0;border-radius:15px;background:white'
+  field.width=900;field.height=520
+  field.style.cssText='position:static;transform:none;width:100%;height:auto;display:block;margin:10px 0;aspect-ratio:auto'
+  const g=field.getContext('2d'),hop=clips.find(c=>c.name==='Light hop')||lightHop(walk)
+  const old={clip,t,playing,showBones,mesh,solo}
+  playing=showBones=mesh=solo=false
+  const frames=[]
+  try{
+   clip=walk
+   for(let f=0;f<walk.frames;f++){
+    t=f/walk.frames;draw(true)
+    const img=document.createElement('canvas')
+    img.width=W/2;img.height=H/2;img.getContext('2d').drawImage(canvas,0,0,W/2,H/2)
+    frames.push(img)
+   }
+  }finally{
+   ;({clip,t,playing,showBones,mesh,solo}=old);dirty=true
+  }
+  let count=1,paused=false,elapsed=0,lastTime=performance.now()
+  const controls=document.createElement('div')
+  controls.style.cssText='display:flex;gap:6px;flex-wrap:wrap'
+  for(const [n,title] of [[1,'Solo'],[5,'Squad'],[15,'15 vs 15']])controls.append(btn(title,()=>{count=n;elapsed=0}))
+  const pause=btn('Pause',()=>{paused=!paused;pause.textContent=paused?'Play':'Pause'})
+  controls.append(pause,btn('Close',()=>panel.close()))
+  if(!clips.includes(hop))controls.append(btn('Save light hop',async()=>{
+   if(clips.some(c=>c.name===hop.name))return
+   snapshot();clips.push(hop);ui()
+   if(await persist()){panel.close();bridge.notice('Light hop added. Walk unchanged.')}
+  }))
+  for(const button of controls.children)button.style.cssText="width:auto;flex:1 1 auto"
+  panel.append(controls,field,'Same pace and stride. Opposing troops are mirrored copies for scale.')
+  document.body.append(panel);panel.onclose=()=>panel.remove();panel.showModal()
+  function paint(now){
+   if(!panel.open||!host.isConnected)return
+   if(!paused)elapsed+=Math.min(80,Math.max(0,now-lastTime))
+   lastTime=now
+   for(let side=0;side<2;side++){
+    g.save();g.translate(450*side,0);g.beginPath();g.rect(0,0,448,520);g.clip()
+    g.fillStyle='#abc285';g.fillRect(0,0,448,520)
+    g.fillStyle='#c5c78e';g.fillRect(0,154,448,210)
+    g.fillStyle='#253c34';g.fillRect(0,0,448,44)
+    g.fillStyle='white';g.font='bold 19px system-ui';g.fillText(side?'Light hop':'Original walk',18,29)
+    const size=count===1?168:count===5?84:54
+    const travel=(elapsed%3550)/3550
+    for(let j=0;j<count;j++)for(let team=0;team<(count===15?2:1);team++){
+     const row=Math.floor(j/3),col=j%3
+     const x=count===1?72+travel*285:count===5?55+col*77+travel*176:23+col*55+travel*65
+     const y=count===1?358:count===5?265+row*89+col*6:132+row*79+col*6
+     const f=(Math.floor(elapsed*frames.length/(1000*walk.duration))+j*13+team*7)%frames.length
+     const lift=side?(walk.keys[0][f][2]-hop.keys[0][f][2])*size/H:0
+     g.save();if(team){g.translate(448,0);g.scale(-1,1)}
+     g.fillStyle=team?'#993c36aa':'#28496599';g.beginPath();g.ellipse(x,y,size*.235,size*.055,0,0,Math.PI*2);g.fill()
+     g.drawImage(frames[f],x-size*403/H,y-size*520/H-lift,size*W/H,size);g.restore()
+    }
+    g.restore()
+   }
+   globalThis.requestAnimationFrame(paint)
+  }
+  paint(lastTime)
+ }))
 }
 function routeUndo(event){
   if(!active||!host.isConnected||bridge.preview||globalThis.document.querySelector('dialog[open]'))return

@@ -312,6 +312,7 @@ document.addEventListener("paste", (e) => {
     pasteTypes.includes(file.type),
   );
   if (!images.length) return;
+  if(!dlg.open&&$("#poseMedia")){e.preventDefault();loadPoseFile(images[0]);return}
   const area = dlg.open ? dlg : $("#app");
   const targets = [...area.querySelectorAll(".imagePicker")].filter(
     (el) => el.getClientRects().length,
@@ -2138,8 +2139,9 @@ function detail() {
       "</div></div>"
     );
   if (subview === "Equipment") return head + gear();
+  if(hero&&!["Attack","Move","Idle"].includes(v.choice)) {v.poseNotes??={};v.poseNotes[v.choice]=v.notes;v.choice="Attack";v.notes=v.poseNotes.Attack||""}
   const choices = hero
-    ? ["Attack", "Death", "Move", "Idle", "Jump", "Hit", "Expression", "Custom"]
+    ? ["Attack", "Move", "Idle"]
     : /ui/i.test(base.prompt.type)
       ? ["Hover", "Pressed", "Disabled", "Selected", "Custom"]
       : /background|scene/i.test(base.prompt.type)
@@ -2156,21 +2158,147 @@ function detail() {
       .map((c) =>
         btn(
           c,
-          "getParent().variation.choice='" + c + "';save();draw()",
+          "choosePose('" + c + "')",
           "",
           v.choice === c ? "active" : "",
         ),
       )
       .join("") +
-    '</div><label>Direction</label><textarea rows=3 placeholder="Describe the change…" oninput="getParent().variation.notes=this.value;save()">' +
+    '</div>'+poseVideoInput(v.choice)+'<label>Direction</label><textarea id=poseDirection rows=3 placeholder="Describe the change…" oninput="getParent().variation.notes=this.value;save()">' +
     esc(v.notes) +
     "</textarea>" +
     miniPlanner(v) +
-    btn("Generate variation", "varyDesign()", "sparkles", "primary wide") +
+    btn(hero?"Generate pose":"Generate variation", "varyDesign()", "sparkles", "primary wide") +
     "</section><div><h2>Saved variations</h2>" +
     (related(base, 3) || "<p>Each result stays with this design.</p>") +
     "</div></div>"
   );
+}
+function choosePose(choice){
+  const v=getParent().variation
+  v.poseNotes??={}
+  v.poseNotes[v.choice]=v.notes||""
+  v.choice=choice
+  v.notes=v.poseNotes[choice]||""
+  save();draw()
+}
+function poseVideoInput(choice){
+  return '<label>Pose reference · '+choice+'</label><div class=row><button onclick="pickAtlasPose()">Pick from Atlas</button><input id=poseFile aria-label="Image or video" type=file accept="image/png,image/jpeg,image/webp,video/*" onchange="loadPoseFile(this.files[0])"></div><small>Choose a clip or image, paste an image, or describe the pose below.</small><div id=poseMedia></div><small id=poseProgress></small>'
+}
+function pickAtlasPose(){
+  const media=$("#poseMedia")
+  conceptMotion(null,clip=>{
+    dlg.close()
+    if(!clip||!media.isConnected)return
+    displayPoseStudy(media,clip)
+  },true)
+}
+function displayPoseStudy(media,clip){
+  const label=document.createElement("p")
+  label.textContent=[clip.name,clip.clip].filter(Boolean).join(" · ")
+  media.replaceChildren(label)
+  const grid=document.createElement("div")
+  grid.style.cssText="display:grid;grid-template-columns:repeat(4,1fr);gap:4px"
+  media.append(grid)
+  const source=new Image()
+  source.onload=()=>{
+    if(!grid.isConnected)return
+    let selected=null
+    const describe=document.createElement("button")
+    describe.textContent="Let Codex choose and describe a pose"
+    for(let i=0;i<16;i++){
+      const button=document.createElement("button"),frame=document.createElement("canvas")
+      frame.width=320;frame.height=256;frame.style.width="100%"
+      frame.getContext("2d").drawImage(source,i%4*320,Math.floor(i/4)*256,320,256,0,0,320,256)
+      button.style.cssText="padding:2px;display:block;min-width:0"
+      button.append(frame,clip.samples[i].toFixed(2)+"s")
+      button.onclick=()=>{
+        selected=selected===i?null:i
+        Array.from(grid.children).forEach((el,k)=>el.classList.toggle("active",selected===k))
+        describe.textContent=selected===null?"Let Codex choose and describe a pose":"Describe frame "+(i+1)
+      }
+      grid.append(button)
+    }
+    describe.onclick=()=>describePose(describe,selected===null?clip:stillPose(grid.children[selected].firstChild))
+    media.append(describe)
+  }
+  source.src=clip.sheet
+}
+function stillPose(image){
+  const sheet=document.createElement("canvas")
+  sheet.width=1280;sheet.height=1024
+  const w=image.naturalWidth||image.width,h=image.naturalHeight||image.height,s=Math.min(1280/w,1024/h)
+  sheet.getContext("2d").drawImage(image,(1280-w*s)/2,(1024-h*s)/2,w*s,h*s)
+  return {still:true,sheet:sheet.toDataURL()}
+}
+async function describePose(button,clip){
+  const input=$("#poseDirection"),status=$("#poseProgress"),pose=getParent().variation.choice
+  button.disabled=true
+  status.textContent="Describing "+pose.toLowerCase()+" pose…"
+  try{
+    const {description}=JSON.parse(await post("describe-motion",JSON.stringify({pose,still:clip.still,duration:clip.duration,samples:clip.samples,sheet:clip.sheet})))
+    if(!button.isConnected||!input.isConnected)return
+    input.value=[input.value,description].filter(Boolean).join("\n")
+    input.dispatchEvent(new Event("input",{bubbles:true}))
+    status.textContent="Review the direction below before generating."
+  }catch(e){status.textContent=e.message}
+  finally{button.disabled=false}
+}
+function loadPoseFile(file){
+  if(!file)return
+  const media=$("#poseMedia"),status=$("#poseProgress"),still=pasteTypes.includes(file.type)
+  if(!still&&!file.type.startsWith("video/"))return toast("Choose an image or video.")
+  const view=document.createElement(still?"img":"video"),button=document.createElement("button")
+  const url=URL.createObjectURL(file)
+  const watcher=new MutationObserver(()=>{
+    if(!view.isConnected){watcher.disconnect();URL.revokeObjectURL(url)}
+  })
+  media.replaceChildren(view,button)
+  watcher.observe(document.body,{childList:true,subtree:true})
+  status.textContent=""
+  button.disabled=true
+  view.style.cssText="display:block;width:100%;max-height:280px;object-fit:contain"
+  view.onerror=()=>{status.textContent="Cannot open this file. Try PNG or MP4."}
+  if(still){
+    button.textContent="Describe pose"
+    view.onload=()=>{button.disabled=false}
+    button.onclick=()=>describePose(button,stillPose(view))
+  }else{
+    view.controls=true;view.muted=true;view.playsInline=true
+    view.onloadeddata=()=>{button.disabled=false}
+    button.textContent="Show 16 frames"
+    button.onclick=()=>samplePoseVideo(view,button,file.name)
+  }
+  view.src=url
+}
+async function samplePoseVideo(video,button,name){
+  const status=$("#poseProgress"),media=$("#poseMedia")
+  button.disabled=true
+  video.pause()
+  try{
+    const duration=video.duration
+    if(!Number.isFinite(duration)||duration<=0)throw Error("Choose a playable video.")
+    const sheet=document.createElement("canvas"),samples=[]
+    sheet.width=1280;sheet.height=1024
+    const ctx=sheet.getContext("2d"),scale=Math.min(320/video.videoWidth,256/video.videoHeight)
+    const w=video.videoWidth*scale,h=video.videoHeight*scale
+    for(let i=0;i<16;i++){
+      if(!button.isConnected)return
+      status.textContent="Reading frame "+(i+1)+" of 16"
+      samples.push(duration*i/15)
+      await new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>done(new Error("Frame unavailable. Try a shorter clip.")),7000)
+        function done(error){clearTimeout(timer);video.onseeked=null;error?reject(error):resolve()}
+        video.onseeked=()=>done()
+        video.currentTime=Math.min(samples[i],duration*.999)
+      })
+      ctx.drawImage(video,i%4*320+(320-w)/2,Math.floor(i/4)*256+(256-h)/2,w,h)
+    }
+    if(!button.isConnected)return
+    status.textContent=""
+    displayPoseStudy(media,{name,duration,samples,sheet:sheet.toDataURL()})
+  }catch(e){status.textContent=e.message}
+  finally{button.disabled=false}
 }
 function designStyle(base) {
   return old(base) ? p.history?.[base.prompt.style_version] || p.lock : p.lock;
@@ -2190,7 +2318,7 @@ async function varyDesign() {
     subject: name,
     type: base.prompt?.type || (base.kind === 1 ? "Character" : undefined),
     variation:
-      { Move: "Running mid-stride", Death: "Non-graphic fallen defeat pose" }[
+      { Move: notes?.trim()?"Movement pose as described":"Walking mid-stride", Death: "Non-graphic fallen defeat pose" }[
         choice
       ] || choice,
     direction: notes || "",

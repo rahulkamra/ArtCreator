@@ -108,7 +108,7 @@ function animationCard(game,r,linked){
   const clips=(r.clips||[]).filter(c=>c.name!=="Setup").map(c=>c.name)
   const pending=localStorage.getItem("animation-pending:"+r.id)
   const label=pending?"Open generation":r.launchOptions?"Start animation":clips.length?clips.join(" · "):["Reference","Split","Fill","Rig","Setup"][r.stage]
-  const tile=entityCard(r.ref,r.name,r.motionGuide?.game?r.motionGuide.game+" · "+label:linked?label:"Animation · "+label,()=>openMotion(r))
+  const tile=entityCard(r.ref,linked&&clips.length>1?r.source?.name||r.name:r.name,r.motionGuide?.game?r.motionGuide.game+" · "+label:linked?label:"Animation · "+label,()=>openMotion(r))
   const del=document.createElement("button");del.textContent="Move to Trash"
   del.onclick=()=>trashMotion(game,r)
   wrap.append(tile,del)
@@ -122,19 +122,26 @@ async function fillUnitAnimations(){
     box.replaceChildren()
     const matches=await post("generation-history","{}").then(s=>JSON.parse(s).filter(r=>r.video&&r.entityId===unit.id)).catch(()=>[])
     if(!box.isConnected||getParent()!==unit)return
+    box.parentElement.querySelector("details.videoReferences")?.remove()
+    const references=document.createElement("details")
+    references.className="videoReferences"
+    const summary=document.createElement("summary")
+    summary.textContent="Video references ("+matches.length+")"
+    references.append(summary)
+    if(matches.length)box.after(references)
     for(const m of matches){
       const card=document.createElement("button")
       card.textContent="Video · "+m.status+" · "+historyDate(m.time)
       card.onclick=()=>showUnitVideo(m.dir)
-      box.append(card)
+      references.append(card)
       if(!m.match)continue
       const link=document.createElement("a")
       link.className="button primary"
       link.href="/match.html#"+m.dir.split("/")[1]
       link.textContent="Compare video and rig · "+m.title
-      box.append(link)
+      references.append(link)
     }
-    if(!records.length&&!matches.length){box.textContent="Choose a motion to create the first animation.";return}
+    if(!records.length){box.append("Choose a motion to create the first animation.");return}
     for(const r of records)box.append(animationCard(game,r,true))
   }catch(e){box.textContent=e.message}
 }
@@ -480,11 +487,11 @@ async function followRedraw(game,record,retry=false){
     if(status())fillUnitAnimations()
   }finally{activeRedraws.delete(id)}
 }
-async function conceptMotion(selected,onPick){
+async function conceptMotion(selected,onPick,forPose=false){
   const target=motionOwner(),{text}=motionContext(target)
-  modal("Motion · "+(target.name||target.title||"Character"),(onPick?'<button id="backVideo">Back to video draft</button><p>Preview a clip and use its poses to describe the motion.</p>':'<p>Choose a clip to guide a new animation. Save a clip to bookmark it.</p>')+
+  modal("Motion · "+(target.name||target.title||"Character"),(onPick?'<button id="backVideo">'+(forPose?'Back to poses':'Back to video draft')+'</button><p>Preview a clip and use its poses to describe the motion.</p>':'<p>Choose a clip to guide a new animation. Save a clip to bookmark it.</p>')+
     '<form id="motionQuery" class="row"><input type=search aria-label="Find character motion" placeholder="Search characters or clips"><button>Search</button></form><div id="motionMatches" class=conceptGrid></div>')
-  if(typeof routeDialog==="function"&&(onPick||getParent()))routeDialog(onPick?"picker":"motion")
+  if(!forPose&&(onPick||getParent()))routeDialog(onPick?"picker":"motion")
   if(onPick)dlg.querySelector("#backVideo").onclick=()=>onPick(null)
   const box=dlg.querySelector('#motionMatches')
   let seq=0
@@ -505,7 +512,7 @@ async function conceptMotion(selected,onPick){
     for(const event of ['click','change'])view.addEventListener(event,()=>queueMicrotask(update))
     update();view.prepend(pin)
     if(onPick){
-      const choose=document.createElement("button");choose.className="primary";choose.textContent="Use for video"
+      const choose=document.createElement("button");choose.className="primary";choose.textContent=forPose?"Use for pose":"Use for video"
       choose.onclick=()=>{
         try{
           const captured=s.captureMotion?.()
