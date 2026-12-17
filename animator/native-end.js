@@ -103,14 +103,6 @@ if(!bridge.preview&&bones.length===15&&bones[14].name==='Straight knight sword'&
 if(!bridge.preview&&step===4){
  const attack=clips.find(c=>c.name==='Sword attack'&&c.orderFrames&&c.partScales)
  const walk=clips.find(c=>c.name==='Walk'&&c.orderFrames)
- if(attack&&walk&&attack.entryFrom&&!attack.windupEnd&&bones.length===15&&bones[14].name==='Straight knight sword'){
-  const simplify=btn('Single windup',async()=>{
-   const next=directSlash(bones,walk)
-   snapshot();clips[clips.indexOf(attack)]=next;clip=next;go(4);showBones=false;ui()
-   if(await persist()){simplify.remove();bridge.notice('Single windup saved')}
-  })
-  toolbar.append(simplify)
- }
  if(attack&&walk&&!attack.entryFrom){
   const align=btn('Start attack from walk',async()=>{
    try{
