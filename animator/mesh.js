@@ -100,20 +100,31 @@ function deformed(i,m,V){
  let r=transform(bones[b.parent],m[b.parent],x,y)
  return q.map((z,k)=>z*(1-w)+w*r[k])})
 }
+function animationScale(i){
+ const track=step===4&&clip?.partScales?.[i]
+ if(!track)return 1
+ const frame=t*clip.frames,k=Math.floor(frame),scale=track[k]+((track[k+1]??track[k])-track[k])*(frame-k)
+ return Number.isFinite(scale)?scale:1
+}
+function boneTip(b,p,i){
+ const s=animationScale(i)
+ return transform(b,p,b.x+(b.X-b.x)*s,b.y+(b.Y-b.y)*s)
+}
 function renderPart(i,m,show,color){
  let b=bones[i],p=m[i],g=ctx
  if(!b.box)return
  let image=b.img
  if(color){let t=surface(),h=t.getContext('2d');h.drawImage(image,0,0);h.globalCompositeOperation='source-in';h.fillStyle='hsl('+i*137+' 62% 59%)';h.fillRect(0,0,W,H);image=t}
  let weighted=modeOf(b)!=='rigid'&&b.parent>=0&&(b.soft||b.weights)&&Math.abs(p.a-m[b.parent].a)>1e-7
+ let factor=1
  if(!weighted){
  g.save();g.translate(p.x,p.y);g.rotate(p.a)
- const track=step===4&&clip.partScales?.[i]
- if(track){const frame=t*clip.frames,k=Math.floor(frame),scale=track[k]+((track[k+1]??track[k])-track[k])*(frame-k);if(Number.isFinite(scale))g.scale(scale,scale)}
+ factor=animationScale(i);g.scale(factor,factor)
  g.drawImage(image,-b.x,-b.y);g.restore()
  if(!show||modeOf(b)==='rigid')return
  }
  let {V,T,n,box}=topology(b),v=deformed(i,m,V)
+ if(factor!==1)for(const q of v){q[0]=p.x+(q[0]-p.x)*factor;q[1]=p.y+(q[1]-p.y)*factor}
  if(weighted)warp(image,box,V,T,v)
  if(!show)return
  let flips=0

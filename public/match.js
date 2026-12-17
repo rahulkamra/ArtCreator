@@ -48,9 +48,47 @@ function relativeKey(frame,b,parent,m,p,prev){
  if(Number.isFinite(prev))r+=360*Math.round((prev-r)/360)
  return [frame,c*x+s*y-b.x+(parent?.x||0),-s*x+c*y-b.y+(parent?.y||0),r]
 }
+function stepTrack(keys,f){
+ const i=keys.findIndex(k=>k[0]>=f)
+ if(i<0)return keys.at(-1).slice(1)
+ if(!i)return keys[0].slice(1)
+ const a=keys[i-1],b=keys[i],v=(f-a[0])/(b[0]-a[0]),u=v*v*(3-2*v)
+ return a.slice(1).map((x,j)=>x+(b[j+1]-x)*u)
+}
+function gripPose(points,parts,{hand,weapon,palm,grip,scale}){
+ const p=parts[weapon],a=p.offset*2,b=a+2*(p.nx-1),[left,top,w]=p.crop
+ const u=(points[b]-points[a])/w,v=(points[b+1]-points[a+1])/w
+ const x=points[a]+u*(grip[0]-left)-v*(grip[1]-top)
+ const y=points[a+1]+v*(grip[0]-left)+u*(grip[1]-top)
+ const mag=Math.hypot(u,v),c=u*scale/mag,s=v*scale/mag
+ const h=parts[hand],[l,t,width,height]=h.crop
+ for(let j=0;j<h.ny;j++)for(let i=0;i<h.nx;i++){
+  const k=(h.offset+j*h.nx+i)*2,dx=l+i*width/(h.nx-1)-palm[0],dy=t+j*height/(h.ny-1)-palm[1]
+  points[k]=x+dx*c-dy*s;points[k+1]=y+dx*s+dy*c
+ }
+}
+function prepareBones(bones,lock){
+ return bones.map((b,i)=>{
+  const p={...b,visible:true,mode:'contour',soft:lock.cloth.includes(i)?.22:0}
+  if(i===lock.hand)[p.x,p.y,p.X,p.Y]=[...lock.palm,lock.palm[0]-16,lock.palm[1]+18]
+  if(i===lock.weapon)[p.x,p.y,p.X,p.Y]=[...lock.grip,...lock.tip]
+  return p
+ })
+}
+function footPose(points,parts,lock,f){
+ for(const [id,keys] of lock.steps){
+  const [x,y,angle]=stepTrack(keys,f),p=parts[id],start=p.offset*2,size=p.nx*p.ny*2,mid=start+size/2-1
+  const ox=points[mid],oy=points[mid+1],c=Math.cos(angle*Math.PI/180),s=Math.sin(angle*Math.PI/180)
+  for(let k=start;k<start+size;k+=2){
+   const dx=points[k]-ox,dy=points[k+1]-oy
+   points[k]=x+c*dx-s*dy;points[k+1]=y+s*dx+c*dy
+  }
+ }
+}
+
 function stageBody(points,parts,lock,f){
  const {feet,beats}=lock
- groundPose(points,parts,feet)
+ if(lock.steps)footPose(points,parts,lock,f);else groundPose(points,parts,feet)
  const n=beats.findIndex(k=>k[0]>=f),a=beats[Math.max(0,n-1)],b=beats[n<0?beats.length-1:n]
  let u=(f-a[0])/(b[0]-a[0]||1);u=u*u*(3-2*u)
  const [,x,y,rot,nod,drag,gx,gy]=a.map((v,i)=>v+(b[i]-v)*u)
@@ -114,7 +152,7 @@ async function savedParts(meta){
  })
  return {bones:rigParts(r,meta),source:r}
 }
-if(typeof module!=='undefined')module.exports={relativeKey,groundPose,keyClip,rigParts,clipRange,restoreBody}
+if(typeof module!=='undefined')module.exports={gripPose,stepTrack,prepareBones,relativeKey,groundPose,keyClip,rigParts,clipRange,restoreBody}
 else{
 const el=id=>document.getElementById(id);
 const id=location.hash.slice(1),root='/requests/'+id+'/',path=root+'attack/';
@@ -328,6 +366,7 @@ async function start(){
    }
   }
   if(u)bindAttachments(current,parts,meta.links);
+  if(meta.bodyLock?.grip)gripPose(current,parts,meta.bodyLock)
   const repaired=[];
   if(guarded)for(const p of parts){
    const start=p.offset*2;
@@ -431,8 +470,8 @@ async function start(){
    const original=frame
    try{
     const samples=Array.from({length:range.end+1},(_,n)=>{frame=n;return drawPose(meta,true)})
-    const clip=keyClip(saved,meta,samples),src=record.source
-    const copy={id:crypto.randomUUID(),version:1,stage:4,unlockedStage:4,name:'Cael · Sword attack',source:src.source,derivedFrom:src.id,kind:'custom',updated:Date.now(),ref:src.ref,artImported:true,bones:saved.map(b=>({...b,mode:'rigid',soft:0,visible:true})),order:clip.orderFrames[0],current:0,clips:[clip],historyLog:['Created editable attack from timed rig poses']}
+    const bones=prepareBones(saved,meta.bodyLock),clip=keyClip(bones,meta,samples),src=record.source
+    const copy={id:crypto.randomUUID(),version:1,stage:4,unlockedStage:4,name:meta.title,source:src.source,derivedFrom:src.id,kind:'custom',updated:Date.now(),ref:src.ref,artImported:true,bones,order:clip.orderFrames[0],current:0,clips:[clip],historyLog:['Created editable attack from timed rig poses']}
     await new Promise((resolve,reject)=>{
      const req=indexedDB.open('AnimatorLibrary:'+meta.store)
      req.onerror=()=>reject(req.error)

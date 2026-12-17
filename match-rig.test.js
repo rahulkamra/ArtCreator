@@ -39,5 +39,31 @@ test('native keys compensate for parent rotation and unwrap angles',()=>{
 test('editable playback keeps weapon scale and depth on keyed frames',()=>{
  const fs=require('node:fs')
  assert.ok(fs.readFileSync('animator/studio.js','utf8').includes('clip.orderFrames'))
- assert.ok(fs.readFileSync('animator/mesh.js','utf8').includes('clip.partScales'))
+ assert.ok(fs.readFileSync('animator/mesh.js','utf8').includes('clip?.partScales'))
+})
+test('grip follows the rotating hilt with no changes to sword vertices',()=>{
+ const {gripPose}=require('./public/match.js')
+ const p=[{offset:0,nx:2,ny:2,crop:[0,0,2,2]},{offset:4,nx:2,ny:2,crop:[0,0,2,2]}]
+ const x=new Float32Array([0,0,2,0,0,2,2,2,20,10,20,14,16,10,16,14])
+ gripPose(x,p,{hand:0,weapon:1,palm:[1,1],grip:[1,1],scale:1})
+ assert.deepEqual([...x],[19,11,19,13,17,11,17,13,20,10,20,14,16,10,16,14])
+})
+test('foot moves during a step then holds its landing',()=>{
+ const {stepTrack}=require('./public/match.js'),keys=[[0,0,0,0],[2,6,-4,15],[4,12,0,0]]
+ assert.deepEqual(stepTrack(keys,1),[3,-2,7.5])
+ assert.deepEqual(stepTrack(keys,8),[12,0,0])
+})
+test('new matched attack creates editable meshes and a shared grip pivot',()=>{
+ const {prepareBones}=require('./public/match.js')
+ const b=prepareBones([{},{},{}],{cloth:[0],hand:1,weapon:2,palm:[10,15],grip:[9,13],tip:[2,5]})
+ assert.ok(b.every(p=>p.mode==='contour'))
+ assert.ok(b[0].soft>0)
+ assert.equal(b[2].soft,0)
+ assert.deepEqual([b[2].x,b[2].y,b[2].X,b[2].Y],[9,13,2,5])
+})
+test('weapon endpoint follows keyed scale around its grip',()=>{
+ const code=require('node:fs').readFileSync('animator/mesh.js','utf8')
+ const ctx={surface:()=>({getContext:()=>({})}),step:4,clip:{frames:1,partScales:{0:[1,.6]}},t:.5,transform:(_,p,x,y)=>[p.x-y,p.y+x]}
+ require('node:vm').runInNewContext(code,ctx)
+ assert.deepEqual(Array.from(ctx.boneTip({x:0,y:0,X:100,Y:0},{x:5,y:6},0)),[5,86])
 })

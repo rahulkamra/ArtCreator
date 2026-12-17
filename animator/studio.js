@@ -421,7 +421,7 @@ function draw(clean=false){
  ctx.drawImage(spark(sparkIndex(t)),-80,-80);ctx.restore()
  }
  if(!broken&&!clean&&showBones)bones.forEach((b,i)=>{
- let p=m[i],end=transform(b,p,b.X,b.Y)
+ let p=m[i],end=boneTip(b,p,i)
  ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(...end);ctx.lineWidth=5;ctx.strokeStyle='#102333aa';ctx.stroke();ctx.lineWidth=2;ctx.strokeStyle=i===sel?'#ffdd8c':'#89e9ed';ctx.stroke()
  for(let [x,y] of [[p.x,p.y],end]){ctx.beginPath();ctx.arc(x,y,i===sel?7:5,0,tau);ctx.fillStyle='#16202c';ctx.fill();ctx.strokeStyle='#ffdb80';ctx.stroke()}
  })
@@ -437,7 +437,7 @@ canvas.onpointerdown=e=>{
  }
  if(!showBones)return;if(step>=3&&tool!=="Fit joints"){poseDown(x,y);return}
  let m=step<3?bones.map(b=>({x:b.x,y:b.y,c:1,s:0})):pose(t,step===4?clip:null),min=18
- bones.forEach((b,i)=>{let p=m[i];[[p.x,p.y],transform(b,p,b.X,b.Y)].forEach(([a,d],j)=>{let h=Math.hypot(a-x,d-y);if(h<min||h===min&&!j){min=h;drag={i,j}}})})
+ bones.forEach((b,i)=>{let p=m[i];[[p.x,p.y],boneTip(b,p,i)].forEach(([a,d],j)=>{let h=Math.hypot(a-x,d-y);if(h<min||h===min&&!j){min=h;drag={i,j}}})})
  if(drag){select(drag.i);if(step===4)drag=null;else if(step===3&&bones.some(b=>b.angle)){tell('Reset rotations before moving rest joints.');drag=null}else snapshot()}
 }
 canvas.onpointermove=e=>{

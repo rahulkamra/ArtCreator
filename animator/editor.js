@@ -84,7 +84,7 @@ function poseDown(x,y){
  if(step===4)pauseEditor()
  let m=pose(t,step===4?clip:null),hits=[]
  bones.forEach((b,i)=>{
- let p=m[i],[X,Y]=transform(b,p,b.X,b.Y)
+ let p=m[i],[X,Y]=boneTip(b,p,i)
  let dx=X-p.x,dy=Y-p.y,len=dx*dx+dy*dy||1
  let u=Math.max(0,Math.min(1,((x-p.x)*dx+(y-p.y)*dy)/len))
  let dist=Math.hypot(x-p.x-u*dx,y-p.y-u*dy)
@@ -164,7 +164,7 @@ function refreshFrame(){
  $('keyButton').textContent=clip.keys[sel]?.some(k=>k[0]===frame())?'◆ Keyed':'◇ Add key'
 }
 function markers(m){
- let b=bones[sel],p=m[sel],q=transform(b,p,b.X,b.Y)
+ let b=bones[sel],p=m[sel],q=boneTip(b,p,sel)
  ctx.save()
  ctx.strokeStyle='#fff1ab';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(...q);ctx.stroke()
  for(let [x,y] of [[p.x,p.y],q]){ctx.beginPath();ctx.arc(x,y,8,0,tau);ctx.fillStyle='#f7b84a';ctx.fill();ctx.strokeStyle='#152433';ctx.lineWidth=2;ctx.stroke()}
