@@ -25,3 +25,26 @@ test("unpin and replacing a lock both prevent stale artwork being sent",()=>{
   app.setPlaySource(g,"settings");
   assert.equal(app.playReference(g),g.file);
 });
+test("returning to approval restores the locked lineup without losing the experiment",()=>{
+  const game={editing:true,lock:{refs:[file]},forms:[{castId:"redraw"}],savedPlan:{castId:"original"}};
+  app.showApprovedStyle(game);
+  assert.equal(game.editing,false);
+  assert.equal(game.forms[0].castId,"original");
+  assert.equal(game.pausedStyle.form.castId,"redraw");
+  app.resumeStyleDraft(game);
+  assert.equal(game.forms[0].castId,"redraw");
+  assert.equal(game.savedPlan.castId,"original");
+});
+test("explicit save creates one linked unit from a legacy preview, never from drafts",()=>{
+  const g=fixture(),row={image:"uploads/unit.png",dir:"requests/test",subjects:"archer"};
+  Object.assign(g.project,{concepts:[],items:[],rev:1});
+  assert.throws(()=>app.storePlayUnit({...g,lock:null},row,"Scout"));
+  const unit=app.storePlayUnit(g,row,"Scout");
+  assert.equal(app.storePlayUnit(g,row,"Scout").id,unit.id);
+  assert.equal(g.project.concepts[0].children[0].id,unit.concept);
+  assert.equal(g.project.items.length,1);
+  assert.equal(unit.prompt.style_version,1);
+  assert.equal(unit.dir,row.dir);
+  assert.equal(unit.approved,true);
+});
+Object.assign(app,{structuredClone,crypto,entitiesReady:g=>!!g.lock&&!g.editing});

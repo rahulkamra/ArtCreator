@@ -1,4 +1,77 @@
 const playgrounds = new Map();
+function showApprovedStyle(game){
+  if(!game.lock||!game.editing)return;
+  game.pausedStyle=structuredClone({form:game.forms[0],style:game.style,rev:game.rev});
+  game.forms[0]=structuredClone(game.savedPlan||{notes:""});
+  game.style=structuredClone(game.lock);
+  game.editing=false;
+}
+function resumeStyleDraft(game){
+  if(!game.pausedStyle||game.pausedStyle.rev!==game.rev)return;
+  game.forms[0]=game.pausedStyle.form;
+  game.style=game.pausedStyle.style;
+  game.editing=true;
+  delete game.pausedStyle;
+}
+function switchStyleView(){
+  if(p.editing)showApprovedStyle(p);else resumeStyleDraft(p);
+  save();go(0);
+}
+function lockedCharacters(){
+  const index=projectStyles().findIndex(g=>g.project===p&&g.lock);
+  if(index<0)return toast("Lock a character style first.");
+  return openPlayground(db.profiles.length+index);
+}
+function storePlayUnit(g,row,title){
+  const game=g.project;
+  if(!game||!entitiesReady(game)||g.lock!==game.lock||!row?.image||
+     (row.lockedVersion&&row.lockedVersion!==game.playStyleId))throw Error("Open the approved project style first.");
+  const existing=game.items.find(x=>!x.archived&&x.image===row.image&&x.concept&&x.approved);
+  if(existing)return existing;
+  title=title.trim();
+  if(!title)throw Error("Enter a character name.");
+  let root=game.concepts.find(c=>c.title?.toLowerCase()==="units");
+  if(!root){
+    root={id:crypto.randomUUID(),title:"Units",type:"Units",children:[],chat:[],camera:game.savedPlan?.viewAngle};
+    game.concepts.push(root);
+  }
+  root.children??=[];
+  if(root.children.some(c=>c.title?.toLowerCase()===title.toLowerCase()))throw Error("Choose another name. This unit already exists.");
+  const child={id:crypto.randomUUID(),parentId:root.id,type:root.type,title,chat:[],brief:row.subjects};
+  const unit={id:crypto.randomUUID(),kind:1,concept:child.id,name:title,image:row.image,dir:row.dir,
+    approved:true,camera:root.camera,prompt:{style_version:game.rev,project:game.name,subjects:row.subjects,references:[]}};
+  root.children.push(child);
+  game.items.unshift(unit);
+  return unit;
+}
+async function choosePlayUnit(){
+  const g=projectStyles().find(s=>s.project===p&&s.lock);
+  if(!g)return toast("Open an approved character style first.");
+  try{
+    const rows=JSON.parse(await post("previews",JSON.stringify({key:g.key,playground:true})));
+    if(p!==g.project||!entitiesReady(p))return;
+    const available=rows.filter(r=>r.image&&(!r.lockedVersion||r.lockedVersion===p.playStyleId)&&
+      !p.items.some(x=>!x.archived&&x.image===r.image&&x.concept&&x.approved));
+    modal("Add from Playground",available.length?'<div class="roster">'+available.map((r,i)=>
+      '<button data-unit="'+i+'"><img alt="" src="'+esc(r.image)+'">'+esc((r.subjects||"Character").slice(0,60))+'</button>').join("")+'</div>':"<p>No unsaved characters for this style yet.</p>");
+    dlg.querySelectorAll("[data-unit]").forEach(b=>b.onclick=()=>{
+      dlg.close();addPlayUnit(g,available[Number(b.dataset.unit)]);
+    });
+  }catch(e){toast(e.message)}
+}
+function addPlayUnit(g=playGame,row=playgrounds.get(g.key).rows[playgrounds.get(g.key).selected]){
+  const open=unit=>{p=g.project;db.current=db.games.indexOf(p);openDetail(p.items.indexOf(unit),true)};
+  const existing=g.project.items.find(x=>!x.archived&&x.image===row.image&&x.concept&&x.approved);
+  if(existing)return open(existing);
+  modal("Add to Units",'<form id="unitSave"><label>Character name<input required maxlength="70" autofocus></label><p>Save this artwork as the selected character in '+esc(g.project.name)+' → Entities → Units.</p><button class="primary">Confirm and open character</button></form>');
+  dlg.querySelector("#unitSave").onsubmit=e=>{
+    e.preventDefault();
+    try{
+      const unit=storePlayUnit(g,row,e.target.querySelector("input").value);
+      dlg.close();open(unit);
+    }catch(err){dlg.querySelector("#msg").textContent=err.message}
+  };
+}
 let playGame;
 function projectStyles() {
   const styles = [];
@@ -205,6 +278,7 @@ function playgroundPanel() {
     row
       ? `<h2>Your character</h2>${row.settingsOnly?"<p>Settings only · No reference images sent</p>":""}<a target="_blank" rel="noopener" href="${esc(row.image)}"><img class="playResult" alt="Generated character" src="${esc(row.image)}"></a><p>${esc(row.subjects)}</p>
   <div class="chips"><button onclick="repeatPlayResult()" ${v.running || v.loading ? "disabled" : ""}>Generate again</button>
+  ${g.lock&&entitiesReady(g.project)&&(!row.lockedVersion||row.lockedVersion===g.project.playStyleId)?btn(g.project.items.some(x=>!x.archived&&x.image===row.image&&x.concept&&x.approved)?"Open character":"Add to Units","addPlayUnit()","folder-plus","primary"):""}
   ${canAnimateResult(g,row) ? '<button onclick="animatePlayResult()">Animate</button>' : ""}
   ${row.dir ? btn("View timeline", "openGenerations(playgrounds.get(playGame.key).rows[playgrounds.get(playGame.key).selected].dir)", "history") : ""}
   <button onclick="deletePlayResult()" ${v.running || v.loading ? "disabled" : ""}>${icon("trash-2")}Delete generation</button></div>`

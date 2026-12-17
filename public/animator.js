@@ -32,7 +32,7 @@ async function mutateRig(game,id,update){
   })
 }
 function entityShelf(){
-  return '<div class=row><h1>Entities</h1>'+btn("New entity","newEntity()","plus","primary push")+'</div><div id=entityShelf></div>'
+  return '<div class=row><h1>Entities</h1>'+(p.lock?.ruleSubject==="Characters"||p.savedPlan?.castMode?btn("Generate character","lockedCharacters()","sparkles","push"):"")+btn("New entity","newEntity()","plus","primary")+'</div><div id=entityShelf></div>'
 }
 function entitiesReady(game){return !!game?.lock && !game.editing}
 function canAnimateResult(style,row){

@@ -429,7 +429,8 @@ function approve() {
 }
 function stylePage() {
   const f = p.forms[0];
-  if ((p.editing || !p.lock) && f.castMode) return castStudio(f);
+  if ((p.editing || !p.lock) && f.castMode) return (p.lock?
+    '<section class="row"><strong>Editing a draft</strong>'+btn("Return to approved v"+p.rev,"switchStyleView()","undo","push")+'</section>':"")+castStudio(f);
   let changed = p.editing || JSON.stringify(p.lock) !== JSON.stringify(p.style);
   return (
     '<div class=row><h1>Art style</h1><span class="tag ' +
@@ -1144,7 +1145,12 @@ function lockedView() {
     esc(p.lock.treatment) +
     "</p>" +
     guidePanel(p.lock.gameBrief) +
-    p.lock.refs.map(pic).join("") +
+    (p.pausedStyle?.rev===p.rev?btn("Resume saved draft","switchStyleView()","pencil"):"")+
+    (p.lock.ruleSubject==="Characters" || p.savedPlan?.castMode ?
+      '<h3>Approved lineup</h3><p>'+esc(p.lock.camera||"")+'</p><div class="conceptGrid">'+
+      [...new Set([...(p.lock.refs||[]),...p.items.filter(x=>x.kind===1&&x.concept&&eligible(x)&&!old(x)&&!x.archived).map(x=>x.image)])].map(src=>pic(src)).join("")+'</div>'+
+      btn("Generate character","lockedCharacters()","sparkles","primary wide") :
+      p.lock.refs.map(pic).join("")) +
     btn("Generate demo pair", "demoPair()", "users", "primary wide") +
     p.items
       .filter((x) => x.demo && x.image && !old(x))
@@ -1168,7 +1174,7 @@ function lockedView() {
 function statusLine() {
   return p.items
     .map((x, i) =>
-      x.running || x.error
+      (x.running || x.error) && (!x.cast || (p.editing && x.id===p.forms[0].castId))
         ? "<section class=row><b>" +
           esc(x.name) +
           "</b>" +
@@ -2052,7 +2058,9 @@ function gallery() {
     if(!cover){drafts++;return "";}
     return '<button onclick="visit('+i+','+j+')">'+(cover.choice?choicePreview(cover.choice):'<img alt="" src="'+esc(cover.image)+'">')+esc(c.title||"Untitled")+'</button>';
   });
-  return '<div class=roster>'+cards.join("")+btn("New "+root.type.toLowerCase().replace(/^(unit|character|hero|creature)s$/, "$1"),"newChild("+i+")","plus")+'</div>'+
+  return (root.title?.trim().toLowerCase()==="units"?
+    '<div class="chips">'+btn("Generate character","lockedCharacters()","sparkles","primary")+btn("Add from Playground","choosePlayUnit()","folder-plus")+'</div>':"")+
+    '<div class=roster>'+cards.join("")+btn("New "+root.type.toLowerCase().replace(/^(unit|character|hero|creature)s$/, "$1"),"newChild("+i+")","plus")+'</div>'+
     (drafts?btn("Resume draft","resumeDesign("+i+")","file-pen-line"):"");
 }
 function related(base, kind) {
