@@ -194,13 +194,20 @@ function sliderGuide(targets) {
             "% of each figure's height. " +
             "Measure across the full outer line, perpendicular to the silhouette. At 400 px figure height aim for " +
             (target * 0.18).toFixed(1) +
+            " px, or at 64 px figure height " + (target * 0.0288).toFixed(2) +
             " px along exposed edges. Scale proportionally. Do not count interior seams or shadows.";
+    if (trait === "outline" && target >= 60)
+      text += " At thumbnail scale keep that full thickness continuous along the exposed edges of each major mass. Draw a bold dark outer silhouette first, inset the color fills to leave this border. Preserve the shape of the gaps.";
     if (trait === "taper" && target <= 30)
       text += ". Carry the stroke width through to a blunt cap on open seams and hair lines. Avoid needle-like flicks.";
     if (trait === "sharpness" && target <= 35)
       text += ". Round silhouette corners through a visible arc, especially at folds, clumps and panel ends. Preserve functional cutting edges.";
     if (trait === "geometry" && target <= 45)
-      text += ". Build major masses from flowing convex curves. Bow long sides and wrap bands around the underlying volume. Avoid straight-sided trapezoids, polygonal facets and boxy joints. Keep rigid tools functional.";
+      text += ". Build primary masses as asymmetric flowing volumes. Use a continuous bean-like sweep from cheek to jaw, domed shoulders and a bell-shaped coat with bulging sides and curved hem. Wrap bands around the volume. Avoid straight-sided trapezoids and faceted torsos. Keep rigid tools functional.";
+    if (trait === "geometry" && target <= 20)
+      text += " In silhouette, avoid a regular circle for the skull, a cylinder for the chest or a triangle for the garment. Sculpt each with unequal sweeping C and S curves, fuller on the near side. Rigid describes movement of separate parts only, not shape.";
+    if (trait === "shape" && selected.some(a=>a.trait==="geometry"))
+      text += ". Apply to secondary silhouette accents like tufts and trim. Construction controls the underlying masses.";
     if (trait === "regularity") {
       text =
         (target >= 80
