@@ -415,7 +415,7 @@ function draw(clean=false){
  ctx.drawImage(tomatoVisible(sel),0,0)
  if(mask){ctx.globalCompositeOperation='source-in';ctx.fillStyle='hsl('+sel*137+' 62% 59%)';ctx.fillRect(0,0,W,H);ctx.globalCompositeOperation='source-over'}
  }
- else for(let i of order)if(bones[i].visible&&(clean||!solo||i===sel))renderPart(i,m,!clean&&mesh&&step>=3,!clean&&step===1&&mask)
+ else for(let i of (step===4&&clip.orderFrames?.[Math.round(t*clip.frames)]||order))if(bones[i].visible&&(clean||!solo||i===sel))renderPart(i,m,!clean&&mesh&&step>=3,!clean&&step===1&&mask)
  if(step===4&&!clip.blank&&kind==='tomato'&&bones[8]?.visible&&(!solo||sel===8||clean)&&sparkIndex(t)>=0){
  let p=m[8];ctx.save();ctx.translate(...transform(bones[8],p,509,110));ctx.rotate(p.a)
  ctx.drawImage(spark(sparkIndex(t)),-80,-80);ctx.restore()

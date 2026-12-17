@@ -107,7 +107,10 @@ function renderPart(i,m,show,color){
  if(color){let t=surface(),h=t.getContext('2d');h.drawImage(image,0,0);h.globalCompositeOperation='source-in';h.fillStyle='hsl('+i*137+' 62% 59%)';h.fillRect(0,0,W,H);image=t}
  let weighted=modeOf(b)!=='rigid'&&b.parent>=0&&(b.soft||b.weights)&&Math.abs(p.a-m[b.parent].a)>1e-7
  if(!weighted){
- g.save();g.translate(p.x,p.y);g.rotate(p.a);g.drawImage(image,-b.x,-b.y);g.restore()
+ g.save();g.translate(p.x,p.y);g.rotate(p.a)
+ const track=step===4&&clip.partScales?.[i]
+ if(track){const frame=t*clip.frames,k=Math.floor(frame),scale=track[k]+((track[k+1]??track[k])-track[k])*(frame-k);if(Number.isFinite(scale))g.scale(scale,scale)}
+ g.drawImage(image,-b.x,-b.y);g.restore()
  if(!show||modeOf(b)==='rigid')return
  }
  let {V,T,n,box}=topology(b),v=deformed(i,m,V)

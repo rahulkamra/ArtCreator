@@ -34,6 +34,63 @@ function restoreBody(points,parts,{scale,waist,armor,head=[],cloth=[],neck,hand}
   }
  }
 }
+function groundPose(points,parts,feet){
+ for(const [id,x,y] of feet){
+  const p=parts[id],start=p.offset*2,size=p.nx*p.ny*2,mid=start+size/2-1
+  const dx=x-points[mid],dy=y-points[mid+1]
+  for(let k=start;k<start+size;k+=2){points[k]+=dx;points[k+1]+=dy}
+ }
+}
+function relativeKey(frame,b,parent,m,p,prev){
+ const radians=(p?.a||0)*Math.PI/180,c=Math.cos(radians),s=Math.sin(radians)
+ const x=m.x-(p?.x||0),y=m.y-(p?.y||0)
+ let r=m.a-(p?.a||0)-b.angle
+ if(Number.isFinite(prev))r+=360*Math.round((prev-r)/360)
+ return [frame,c*x+s*y-b.x+(parent?.x||0),-s*x+c*y-b.y+(parent?.y||0),r]
+}
+function stageBody(points,parts,lock,f){
+ const {feet,beats}=lock
+ groundPose(points,parts,feet)
+ const n=beats.findIndex(k=>k[0]>=f),a=beats[Math.max(0,n-1)],b=beats[n<0?beats.length-1:n]
+ let u=(f-a[0])/(b[0]-a[0]||1);u=u*u*(3-2*u)
+ const [,x,y,rot,nod,drag,gx,gy]=a.map((v,i)=>v+(b[i]-v)*u)
+ const rad=Math.PI/180
+ for(const i of [...lock.armor,...lock.head,...lock.cloth,lock.free]){
+  const p=parts[i],[left,top,w,h]=p.crop
+  let angle=rot,px=x,py=y,ox=lock.waist[0],oy=lock.waist[1]
+  if(lock.cloth.includes(i))angle=drag
+  if(lock.head.includes(i)){
+   px+=Math.sin(rot*rad)*148;py-=Math.cos(rot*rad)*148
+   oy-=148/lock.scale;angle=nod
+  }
+  if(i===lock.free){px+=gx;py+=gy;ox=530;oy=357;angle=-rot}
+  const c=lock.scale*Math.cos(angle*rad),s=lock.scale*Math.sin(angle*rad)
+  for(let j=0;j<p.ny;j++)for(let k=0;k<p.nx;k++){
+   const ii=(p.offset+j*p.nx+k)*2,dx=left+w*k/(p.nx-1)-ox,dy=top+h*j/(p.ny-1)-oy
+   points[ii]=px+c*dx-s*dy;points[ii+1]=py+s*dx+c*dy
+  }
+ }
+}
+function keyClip(bones,meta,samples){
+ const keys={},curves={},scales={},orderFrames=[]
+ samples.forEach((points,frame)=>{
+  const world=[]
+  orderFrames.push(meta.order[Math.min(meta.order.length-1,Math.round(frame*meta.rate/60))])
+  bones.forEach((b,i)=>{
+   const p=meta.parts[i],start=2*p.offset,end=start+2*(p.nx-1),[left,top,w]=p.crop
+   const c=(points[end]-points[start])/w,s=(points[end+1]-points[start+1])/w
+   const dx=b.x-left,dy=b.y-top
+   const m={x:(points[start]+dx*c-dy*s)/meta.bodyLock.scale+110,y:(points[start+1]+dx*s+dy*c)/meta.bodyLock.scale+30,a:Math.atan2(s,c)*180/Math.PI}
+   world.push(m)
+   const track=keys[i]??=[]
+   track.push(relativeKey(frame,b,bones[b.parent],m,world[b.parent],track.at(-1)?.[3]))
+   curves[i]='linear'
+   if(i===meta.bodyLock.weapon)(scales[i]??=[]).push(Math.hypot(c,s)/meta.bodyLock.scale)
+  })
+ })
+ return {name:'Sword attack',duration:samples.length/60,frames:samples.length-1,once:true,power:1,offsets:{},blank:true,keys,curves,partScales:scales,orderFrames}
+}
+
 function clipRange(meta,count){
  const first=meta.startPose||0,rate=meta.rate||24
  const end=Math.ceil(count*60/rate)-1
@@ -55,9 +112,9 @@ async function savedParts(meta){
  req.onsuccess=()=>{const db=req.result,read=db.transaction('characters').objectStore('characters').get(meta.record)
  read.onsuccess=()=>resolve(read.result);read.onerror=()=>reject(read.error);db.close()}
  })
- return rigParts(r,meta)
+ return {bones:rigParts(r,meta),source:r}
 }
-if(typeof module!=='undefined')module.exports={rigParts,clipRange,restoreBody}
+if(typeof module!=='undefined')module.exports={relativeKey,groundPose,keyClip,rigParts,clipRange,restoreBody}
 else{
 const el=id=>document.getElementById(id);
 const id=location.hash.slice(1),root='/requests/'+id+'/',path=root+'attack/';
@@ -113,7 +170,11 @@ async function start(){
   for(let i=0;i<N;i++)restoreBody(base.subarray(i*stride,(i+1)*stride),parts,meta.bodyLock)
   for(const i of meta.bodyLock.armor)parts[i].mode='rigid'
  }
- const saved=meta.record?await savedParts(meta):null
+ const record=meta.record?await savedParts(meta):null,saved=record?.bones
+ if(meta.bodyLock?.beats){
+  el("loop").checked=false
+  for(let i=0;i<N;i++)stageBody(base.subarray(i*stride,(i+1)*stride),parts,meta.bodyLock,i)
+ }
  const load=async src=>{const im=new Image();im.src=src;await im.decode();return im}
  if(saved)el("stats").parentElement.querySelector("small").textContent="Motion fitted to the video with interpolated poses. The left panel shows the original footage. No numerical similarity score has been calculated."
  const reverse=saved&&meta.front?await load(path+'1.png'):null
@@ -251,7 +312,7 @@ async function start(){
   poses=base;
   el("integrity").textContent="Five raw fits · Same source time and textures. Select a name for individual playback and smoothing.";
  }
- function drawPose(meta){
+ function drawPose(meta,sample=false){
   const t=Math.min(N-1,frame*meta.rate/60),a=Math.floor(t),b=Math.min(N-1,a+1),u=t-a;
   for(const p of parts){
    const i=a*stride+2*p.center,k=b*stride+2*p.center;
@@ -276,6 +337,7 @@ async function start(){
    if(inspectMesh(piece,p).bad)throw Error("Unsafe interpolation · "+p.name);
    repaired.push(p.name);
   }
+  if(sample)return current.slice()
   el("integrity").textContent=guarded?
     "Mesh integrity · "+parts.length+" parts checked · "+(repaired.length?"Adjusted "+repaired.join(", "):"No inverted or overstretched triangles"):
     "Mesh checks unavailable for this rig";
@@ -361,6 +423,26 @@ async function start(){
   if(e.key===" ")play();
   if(e.key==="ArrowRight"||e.key==="ArrowLeft")step(e.key==="ArrowRight"?1:-1,e.shiftKey);
  };
+ if(saved&&meta.bodyLock?.beats){
+  const save=document.createElement('button');save.textContent='Create editable attack'
+  el('title').after(save)
+  save.onclick=async()=>{
+   stop();save.disabled=true
+   const original=frame
+   try{
+    const samples=Array.from({length:range.end+1},(_,n)=>{frame=n;return drawPose(meta,true)})
+    const clip=keyClip(saved,meta,samples),src=record.source
+    const copy={id:crypto.randomUUID(),version:1,stage:4,unlockedStage:4,name:'Cael · Sword attack',source:src.source,derivedFrom:src.id,kind:'custom',updated:Date.now(),ref:src.ref,artImported:true,bones:saved.map(b=>({...b,mode:'rigid',soft:0,visible:true})),order:clip.orderFrames[0],current:0,clips:[clip],historyLog:['Created editable attack from timed rig poses']}
+    await new Promise((resolve,reject)=>{
+     const req=indexedDB.open('AnimatorLibrary:'+meta.store)
+     req.onerror=()=>reject(req.error)
+     req.onsuccess=()=>{const db=req.result,tx=db.transaction('characters','readwrite');tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>reject(tx.error);tx.objectStore('characters').add(copy)}
+    })
+    location.assign('/#project/'+meta.project+'/animator/'+copy.id)
+   }catch(e){el('state').textContent=e.message;save.disabled=false}
+   finally{frame=original;paint()}
+  }
+ }
  el("state").textContent="";seek(Math.max(0,Math.min(range.end,Number(url.searchParams.get("frame"))||0)));
 }
 start().catch(e=>el("state").textContent=e.message);
