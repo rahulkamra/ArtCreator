@@ -1,4 +1,39 @@
 'use strict';
+// Recover the waist and orientation from the tracked plate. Only the cloth may shear.
+function restoreBody(points,parts,{scale,waist,armor,head=[],cloth=[],neck,hand}){
+ const root=parts[armor[0]], [x,y,w,h]=root.crop
+ const a=root.offset*2,b=a+2*(root.nx-1),d=a+2*root.nx*(root.ny-1)
+ const u=(points[b]-points[a])/w,v=(points[b+1]-points[a+1])/w
+ const j=(points[d]-points[a])/h,k=(points[d+1]-points[a+1])/h
+ const c=u*scale/Math.hypot(u,v),s=v*scale/Math.hypot(u,v)
+ const X=points[a]+u*(waist[0]-x)+j*(waist[1]-y)
+ const Y=points[a+1]+v*(waist[0]-x)+k*(waist[1]-y)
+ const lift=Math.min(0, (neck?.maxWaistY??Infinity)-Y)
+ const move=(index,dx,dy)=>{
+  const p=parts[index]
+  for(let i=2*p.offset;i<2*(p.offset+p.nx*p.ny);i+=2){points[i]+=dx;points[i+1]+=dy}
+ }
+ for(const index of head){
+  const dist=waist[1]-neck.y
+  move(index,(s+j)*dist,lift-(c-k)*dist)
+ }
+ if(hand!==undefined)move(hand,(c-u)*90+(s+j)*65,lift+(v-s)*-90-(c-k)*65)
+ for(const index of [...armor,...cloth]){
+  const p=parts[index],[left,top,width,height]=p.crop
+  for(let row=0;row<p.ny;row++)for(let col=0;col<p.nx;col++){
+   const i=2*(p.offset+row*p.nx+col)
+   const dx=left+width*col/(p.nx-1)-waist[0],dy=top+height*row/(p.ny-1)-waist[1]
+   if(cloth.includes(index)){
+    const hem=Math.max(0,Math.min(1,dy/130))
+    points[i]=X+dx*scale+(points[i]-X-dx*scale)*.36
+    points[i+1]=Y+lift+dy*scale+hem*(neck.hemY-Y-lift-130*scale)*.85
+   }else{
+    points[i]=X+c*dx-s*dy
+    points[i+1]=Y+lift+s*dx+c*dy
+   }
+  }
+ }
+}
 function clipRange(meta,count){
  const first=meta.startPose||0,rate=meta.rate||24
  const end=Math.ceil(count*60/rate)-1
@@ -22,7 +57,7 @@ async function savedParts(meta){
  })
  return rigParts(r,meta)
 }
-if(typeof module!=='undefined')module.exports={rigParts,clipRange}
+if(typeof module!=='undefined')module.exports={rigParts,clipRange,restoreBody}
 else{
 const el=id=>document.getElementById(id);
 const id=location.hash.slice(1),root='/requests/'+id+'/',path=root+'attack/';
@@ -74,6 +109,10 @@ async function start(){
  const range=clipRange(meta,N);el("seek").max=range.end;
  if(N!==meta.order.length)throw Error("Pose count mismatch");
  const base=Float32Array.from(raw,n=>n/16),current=new Float32Array(stride);
+ if(meta.bodyLock){
+  for(let i=0;i<N;i++)restoreBody(base.subarray(i*stride,(i+1)*stride),parts,meta.bodyLock)
+  for(const i of meta.bodyLock.armor)parts[i].mode='rigid'
+ }
  const saved=meta.record?await savedParts(meta):null
  const load=async src=>{const im=new Image();im.src=src;await im.decode();return im}
  if(saved)el("stats").parentElement.querySelector("small").textContent="Motion fitted to the video with interpolated poses. The left panel shows the original footage. No numerical similarity score has been calculated."
