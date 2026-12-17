@@ -170,9 +170,19 @@ function completeArtwork(parts,sheet,image,layers){
  left=Math.min(a,left);top=Math.min(b,top);right=Math.max(a,right);bottom=Math.max(b,bottom)
  }
  if(right<=left||bottom<=top)throw Error('ImageGen omitted '+layer.name+'. Retry Fill.')
- const w=right-left+1,h=bottom-top+1
- const scale=Math.max(part.box.w,part.box.h)/Math.max(w,h)
- g.drawImage(tile,left,top,w,h,x-w*scale/2,y-h*scale/2,w*scale,h*scale)
+ // Undo partSheet's transform. The completed silhouette is larger than the visible mask.
+ g.drawImage(tile,x-half/s,y-half/s,sheet.size/s,sheet.size/s)
+ // Explicit overlap paths constrain new pixels. Manual Fill keeps the artist's stack.
+ if(Array.isArray(layer.covers)){
+   fg.clearRect(0,0,W,H)
+   const hidden=new Set([layer.id])
+   for(const upper of layers){
+     if(upper.covers?.some(id=>hidden.has(id))){
+       hidden.add(upper.id)
+       fg.drawImage(parts[upper.id].img,0,0)
+     }
+   }
+ }
  const d=g.getImageData(0,0,W,H),covered=fg.getImageData(0,0,W,H).data,a=d.data
  const base=part.img.getContext('2d').getImageData(0,0,W,H).data
  let added=0
@@ -180,7 +190,8 @@ function completeArtwork(parts,sheet,image,layers){
  if(covered[k+3]!==255||base[k+3])a[k+3]=0
  else if(a[k+3])added++
  }
- g.putImageData(d,0,0);g.drawImage(part.img,0,0);fg.drawImage(part.img,0,0)
+ g.putImageData(d,0,0);g.drawImage(part.img,0,0)
+ if(!Array.isArray(layer.covers))fg.drawImage(part.img,0,0)
  const record={name:layer.name,img:out,unbound:true,visible:true,rgb:part.rgb,fillSource:added?'ImageGen':null,added}
  bounds(record);result.unshift(record)
  }
@@ -257,7 +268,7 @@ function prepareArt(input,fillOnly=false,resume=null){
  if(!state.layers)state.layers=(await askAI('labels',{reference,prompt:'',...partLabels(parts)})).layers
  stage(2)
  const sheet=partSheet(parts)
- const image=await loadImage((await askAI('complete',{reference,prompt:'',...sheet})).image)
+ const image=await loadImage((await askAI('complete',{reference,prompt:'',...sheet,layers:state.layers})).image)
  stage(3)
  const result=completeArtwork(parts,sheet,image,state.layers)
  const name=(window.projectName||kind)+' · Artwork'

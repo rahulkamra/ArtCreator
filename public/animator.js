@@ -10,8 +10,33 @@ function animationStore(scope){
   return animationStores.get(scope)
 }
 async function rigRecords(game){
-  if(!game.animatorId)return []
-  const database=await animationStore(game.animatorId)
+  if(game.animatorId)return readRigScope(game.animatorId)
+  if(!game.items?.length||!indexedDB.databases||!db.games.includes(game))return []
+  const owners=new Set(game.items.map(x=>x.id).filter(Boolean))
+  const used=new Set([...db.games,...(db.trash||[]).map(t=>t.game)].map(g=>g?.animatorId))
+  const matches=[]
+  for(const {name} of await indexedDB.databases()){
+    if(!name?.startsWith("AnimatorLibrary:"))continue
+    const scope=name.slice("AnimatorLibrary:".length)
+    if(!scope||used.has(scope))continue
+    const rows=await readRigScope(scope)
+    if(rows.some(r=>owners.has(r.source?.id)))matches.push({scope,rows})
+  }
+  if(matches.length!==1)return []
+  if(!game.animatorId)await ensureRigLink(game,matches[0].scope)
+  return game.animatorId===matches[0].scope?matches[0].rows:readRigScope(game.animatorId)
+}
+async function ensureRigLink(game,scope=game.routeId||crypto.randomUUID()){
+  if(game.animatorId)return
+  game.animatorId=scope
+  await save()
+  if(saveFailed){
+    delete game.animatorId
+    throw Error("Could not save the animation link. Refresh this tab before starting a motion.")
+  }
+}
+async function readRigScope(scope){
+  const database=await animationStore(scope)
   return new Promise((resolve,reject)=>{
     const req=database.transaction("characters").objectStore("characters").getAll()
     req.onsuccess=()=>resolve(req.result.sort((a,b)=>b.updated-a.updated))
@@ -394,7 +419,7 @@ function prepareMotionReference(x,s,target,view){
     const guide={id,game:x.game,character:x.name,rig:x.rig,clip:name,index:captured.index,duration:captured.duration,seconds:duration.valueAsNumber,loop:panel.querySelector('[type=checkbox]').checked,samples:captured.samples,notes:panel.querySelector('textarea').value.trim().slice(0,900)}
     start.disabled=true
     try{
-      if(!game.animatorId){game.animatorId=crypto.randomUUID();save();await pending}
+      await ensureRigLink(game)
       const im=new Image();im.src=source.file;await im.decode()
       const canvas=Object.assign(document.createElement('canvas'),{width:720,height:560})
       const scale=Math.min(650/im.width,500/im.height)

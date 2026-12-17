@@ -22,7 +22,7 @@ function run(args){
 }
 if(require.main===module){
  const art=fs.existsSync(path.join(__dirname,"research-client.js"));
- const jobs=art?[["--test","facing.test.js","test-lifecycle.test.js","connectors.test.js","character-dna.test.js","sprite-metrics.test.js"],["workspace-smoke.cjs"]]:[["--test","recovery.test.js","character-dna.test.js","study.test.js"]];
+ const jobs=art?[["--test","animation-link.test.js","animator/part-order.test.mjs","animator/redraw-test.mjs","facing.test.js","test-lifecycle.test.js","connectors.test.js","character-dna.test.js","sprite-metrics.test.js"],["workspace-smoke.cjs"]]:[["--test","recovery.test.js","character-dna.test.js","study.test.js"]];
  for(const args of jobs)if(!run(args)){process.exitCode=1;break}
 }
 module.exports=run;

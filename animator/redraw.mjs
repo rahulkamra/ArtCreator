@@ -1,3 +1,4 @@
+import {partDepth} from './part-depth.mjs'
 import sharp from 'sharp'
 import {MODEL} from './codex-bridge.mjs'
 const obj=properties=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false})
@@ -15,9 +16,11 @@ export async function redraw(body,send,signal,progress,cache={}){
    return JSON.parse(r.text)
  }
  progress(1)
- const plan=cache.plan||await ask('motion_parts',planSchema,'Analyze timing, contacts, direction, arcs, extremes and occlusions. Plan 2 to 20 independent draw slots for the first subject, only actual visible anatomy and objects. Split every independently moving object, hand, foot, accessory and held object. Split front and rear overlaps as needed. Keep rigid facial features together. If hair or hats are independent, explicitly specify a bare scalp and no hair or hats for the head cell. Describe what to omit on every overlapping slot. No unrelated objects in one slot. Use parent-first order with zero-based parent index (-1 only for the root). Give every slot unique drawing depth back to front. Describe exact appearance and orientation at rest. No new items.',motionGuide)
+ const plan=cache.plan||await ask('motion_parts',planSchema,partDepth+' Analyze timing, contacts, direction, arcs, extremes and occlusions. Plan 2 to 20 independent draw slots for the first subject, only actual visible anatomy and objects. Split every independently moving object, hand, foot, accessory and held object. Split front and rear overlaps as needed. Keep rigid facial features together. If hair or hats are independent, explicitly specify a bare scalp and no hair or hats for the head cell. Describe what to omit on every overlapping slot. No unrelated objects in one slot. Use parent-first order with zero-based parent index (-1 only for the root). Give every slot unique drawing depth back to front. Describe exact appearance and orientation at rest. No new items.',motionGuide)
  const parts=plan.parts,n=parts.length
  check(n>=2&&n<=20&&parts.every((p,i)=>p.name&&p.parent<i&&p.parent>=(i?0:-1)),'Invalid part hierarchy. Retry the redraw.')
+ check(parts.every(p=>Number.isInteger(p.depth))&&new Set(parts.map(p=>p.depth)).size===n,'Invalid drawing depth. Replan with unique back-to-front depths.')
+ const stack=partDepth+' Draw order back to front (not cell order): '+JSON.stringify([...parts].sort((a,b)=>a.depth-b.depth).map(p=>p.name))+'. '
  cache.savePlan?.(plan)
  progress(2)
  const atlases=[]
@@ -26,7 +29,7 @@ export async function redraw(body,send,signal,progress,cache={}){
    const grid=batch.length<=4?2:3
    const existing=cache.readAtlas?.(start)
    if(existing){atlases.push({grid,start,count:batch.length,image:existing});continue}
-   const r=await send({model:MODEL,name:'motion_atlas',imageTask:true,images:[reference],instructions:'Redraw the supplied original character as separate game animation artwork. Output a SQUARE production atlas, precisely '+grid+' x '+grid+' equal cells. Pure flat #ff00ff background. No grid lines, text, labels, shadows or complete characters. ONE separate complete object per occupied cell, centered with 12% empty padding on every side. Uniformly scale each to fill its own cell. Preserve exact contours, colors, rendering and REST ORIENTATION of the reference. Reconstruct hidden areas and joint overlap behind neighbors. Never draw parts assigned to other cells on this sheet or any other sheet. Separate layers for this project: '+JSON.stringify(parts.map(p=>p.name))+'. Draw these cells in row-major order and leave remaining cells magenta: '+JSON.stringify(batch.map((p,i)=>[i+1,p.name,p.appearance]))},signal,()=>{})
+   const r=await send({model:MODEL,name:'motion_atlas',imageTask:true,images:[reference],instructions:stack+'Redraw the supplied original character as separate game animation artwork. Output a SQUARE production atlas, precisely '+grid+' x '+grid+' equal cells. Pure flat #ff00ff background. No grid lines, text, labels, shadows or complete characters. ONE separate complete object per occupied cell, centered with 12% empty padding on every side. Uniformly scale each to fill its own cell. Preserve exact contours, colors, rendering and REST ORIENTATION of the reference. Reconstruct hidden areas and joint overlap behind neighbors. Never draw parts assigned to other cells on this sheet or any other sheet. Separate layers for this project: '+JSON.stringify(parts.map(p=>p.name))+'. Draw these cells in row-major order and leave remaining cells magenta: '+JSON.stringify(batch.map((p,i)=>[i+1,p.name,p.appearance]))},signal,()=>{})
    cache.saveAtlas?.(start,r.image)
    atlases.push({grid,start,count:batch.length,image:r.image})
  }
@@ -44,7 +47,7 @@ export async function redraw(body,send,signal,progress,cache={}){
    check(atlas,'Invalid slot index from fitting')
    progress(4)
    const response=await send({model:MODEL,name:"motion_atlas",imageTask:true,images:[reference],
-     instructions:'Create a single isolated animation part on solid flat #ff00ff. Square image. Only draw '+part.name+'. '+part.appearance+' Match the original style and setup orientation. Center the COMPLETE shape with 12% margin. Paint hidden areas behind overlays. Previous rejected cell: '+slot.content+'. Correct that mismatch. Omit ALL separately listed pieces: '+JSON.stringify(parts.filter((_,j)=>j!==i).map(p=>p.name))+'. If drawing the head while hair is separate, draw the full smooth bare scalp with NO hair, hat, or fringe. No text, no other pieces.'},signal,()=>{})
+     instructions:stack+'Create a single isolated animation part on solid flat #ff00ff. Square image. Only draw '+part.name+'. '+part.appearance+' Match the original style and setup orientation. Center the COMPLETE shape with 12% margin. Paint hidden areas behind overlays. Previous rejected cell: '+slot.content+'. Correct that mismatch. Omit ALL separately listed pieces: '+JSON.stringify(parts.filter((_,j)=>j!==i).map(p=>p.name))+'. If drawing the head while hair is separate, draw the full smooth bare scalp with NO hair, hat, or fringe. No text, no other pieces.'},signal,()=>{})
    const src=sharp(Buffer.from(atlas.image.split(',')[1],'base64'))
    const meta=await src.metadata(),w=Math.floor(meta.width/atlas.grid),h=Math.floor(meta.height/atlas.grid)
    const cell=slot.slot-atlas.start

@@ -61,3 +61,9 @@ Tomato uses its authored key times. Procedural locomotion clips are sampled into
 Reference material includes the [Spine first steps](https://esotericsoftware.com/spine-first-steps) and [Spine dopesheet guide](https://us.esotericsoftware.com/spine-dopesheet).
 
 
+
+## Part creator draw order
+
+Infer depth from visible overlap before splitting. A standing boot normally extends behind the coat hem. Keep the boot outline and toes on the boot layer. A raised foot in front of the coat can change that order. Split wrapping objects into rear and front surfaces. Keep draw order independent of bone parenting and atlas cell numbers.
+
+Inspect the assembled pose, then hide each covering layer. Check that hidden edges extend under their actual cover without copying colors from neighboring objects. During manual Fill the current layer stack controls visibility.
