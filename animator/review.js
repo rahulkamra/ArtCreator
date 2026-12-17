@@ -38,10 +38,17 @@ function expand(){clearTimeout(hideTimer);jobBox.hidden=false;jobPill.hidden=tru
 jobPill.onclick=expand
 function finishJob(){
  if(job?.requestId){
-  if(job.stage!==6&&!job.error&&job.route)fetch('api/job',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:job.requestId,route:job.route,action:'cancel'})}).catch(()=>{})
-  localStorage.removeItem(pendingKey())
+  if(JSON.parse(localStorage.getItem(pendingKey())||'null')?.id===job.requestId)localStorage.removeItem(pendingKey())
  }
  clearTimeout(hideTimer);job?.ctl.abort();job=null;jobBox.hidden=jobPill.hidden=true;workflowStatus()}
+function resumeOptions(guide){
+ return {motionGuide:guide,seconds:guide.seconds,frames:Math.round(guide.seconds*30),once:!guide.loop,description:'Match the reference motion '+guide.clip+'. '+(guide.notes||'')}
+}
+function cancelMotionJob(){
+ if(!job||!confirm('Stop this generation? Minimize instead to keep it running. Your rig and motion reference will stay saved.'))return
+ if(job.requestId&&job.route&&job.stage!==6&&!job.error)fetch('api/job',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:job.requestId,route:job.route,action:'cancel'})}).catch(()=>{})
+ finishJob();tell('Generation canceled. No clip added.')
+}
 function stageJob(j,n){
  if(job!==j)return
  j.stage=n
@@ -69,7 +76,7 @@ function stageJob(j,n){
  if(j.error){
  row.append(btn('Dismiss',finishJob),btn(j.draft?'Retry review':'Retry',()=>{if(!sameProject(j))return tell('Reopen the original character first.');if(j.draft){j.retry=true;j.error=null;j.ctl=new AbortController();reviewDraft(j).catch(e=>fail(j,e))}else{finishJob();startJob(j.options)}}))
  }else if(n===6)row.append(btn('Open final review',()=>showReview(j)))
- else row.append(btn('Cancel',()=>{finishJob();tell('Generation canceled. No clip added.')}))
+ else row.append(btn('Cancel',cancelMotionJob))
  let badge=j.error?'Failed':n===6?'Review ready':(n+1)+'/7 · '+steps[n]
  jobPill.textContent='✦  '+badge+'   ↑'
 }

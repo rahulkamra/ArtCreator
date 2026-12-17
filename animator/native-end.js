@@ -80,6 +80,11 @@ if(bridge.preview){
   playing=true
 }else if(!bridge.record)await persist()
 if(!bridge.preview&&bridge.record){
+  if(bridge.motionGuide?.seconds)toolbar.append(btn('Use saved motion',()=>{
+    if(job)return expand()
+    restoreMotionJob()
+    if(!job)startJob(resumeOptions(bridge.motionGuide))
+  }))
   restoreMotionJob()
   if(!job&&bridge.launchOptions)startJob(bridge.launchOptions)
 }
