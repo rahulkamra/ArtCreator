@@ -127,6 +127,12 @@ async function fillUnitAnimations(){
       card.textContent="Video · "+m.status+" · "+historyDate(m.time)
       card.onclick=()=>showUnitVideo(m.dir)
       box.append(card)
+      if(!m.match)continue
+      const link=document.createElement("a")
+      link.className="button primary"
+      link.href="/match.html#"+m.dir.split("/")[1]
+      link.textContent="Compare video and rig · "+m.title
+      box.append(link)
     }
     if(!records.length&&!matches.length){box.textContent="Choose a motion to create the first animation.";return}
     for(const r of records)box.append(animationCard(game,r,true))

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Motion study · ArtCreator</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f6f2;color:#242920;font:14px/1.5 "Segoe UI",sans-serif}main{max-width:1440px;margin:auto;padding:18px 3vw}nav,header,.bar,.head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}nav{font-size:13px;color:#757969}a{color:#205b46;text-decoration:none}h1{font-size:26px;margin:12px 0;letter-spacing:-.7px}.push{margin-left:auto}button,select,.button{background:white;padding:8px 13px;border:1px solid #d7dbd1;border-radius:8px;color:inherit;font:600 13px "Segoe UI";cursor:pointer}button:hover,.button:hover{border-color:#226045}button[aria-pressed=true],.primary{background:#214c36;color:white;border-color:#214c36}.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}.panel,article{border:1px solid #dedfd6;background:white;border-radius:12px;overflow:hidden}.head{padding:10px 14px;border-bottom:1px solid #edece5}.head small{margin-left:auto;color:#74796e}canvas,video{display:block;width:100%;height:min(51vh,43vw);object-fit:contain;background:#fbfbfb}.panel{padding:12px 16px;margin:12px 0}.bar{margin:6px 0}input{accent-color:#205a40}#seek{width:100%;margin:8px 0;cursor:pointer}output,.mono{font:13px Consolas,monospace;font-variant-numeric:tabular-nums}small,.hint{color:#60675d}summary{cursor:pointer;font-weight:600}#parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(154px,1fr));gap:5px;margin:10px 0}.part{display:flex;align-items:center;gap:6px;border:1px solid #ddd;border-radius:8px;padding:4px}.part img{height:32px;width:32px;object-fit:contain}.part span{flex:1}.part button{font-size:11px;padding:4px}label{cursor:pointer}#state{color:#924221}#tick{width:100%;height:12px;background:#fff}#time{font-size:15px}button:disabled{opacity:.5}#stats{color:#315846}@media(max-width:680px){main{padding:10px}.pair{gap:4px}.head{padding:6px 8px}.head small{display:none}button,select{padding:6px}.bar{gap:5px}}
+</style>
+<main>
+<nav><a id=back>← Animations</a> / <a id=history>Generation history</a> / Motion study</nav>
+<header><h1 id=title>Motion study</h1><select id="strategy" aria-label="Animation strategy" hidden></select><span class=push></span><button id=raw aria-pressed=true>1 · Frame match</button><button id=smooth aria-pressed=false>2 · Smooth</button><select id=passes aria-label="Smoothing passes"><option value=1>1 pass</option><option value=2>2 passes</option><option value=3>3 passes</option><option value=4>4 passes</option></select></header>
+<div id=state role=status>Loading the rig…</div>
+<div class=pair>
+<article><div class=head><strong>Happy Wan</strong><small id=original>Reference · 24 fps</small></div><video muted playsinline preload=auto id=ref></video></article>
+<article><div class=head><strong id=mode>Frame match</strong><small>Rig · 60 fps</small></div><canvas id=rig width=640 height=640></canvas></article>
+</div>
+<section class=panel>
+<div class=bar><button id=play class=primary>▶ Play</button><button id=prev title="Left arrow">−1 frame</button><button id=next title="Right arrow">+1 frame</button><button id=prevKey>‹ Pose</button><button id=nextKey>Pose ›</button><select id=speed aria-label="Speed"><option value=1>1× speed</option><option value=.5>0.5×</option><option value=.25>0.25×</option><option value=.1>0.1×</option></select><label><input type=checkbox id=loop checked> Loop</label><output class=push id=time></output></div>
+<input id=seek type=range min=0 max=242 step=.5 value=0 aria-label="Animation frame">
+<div class=bar><output id=readout></output><span class=push></span><button id=strike>Go to strike</button><label><input type=checkbox id=wire> Mesh</label><label><input type=checkbox id=bones> Joints</label></div>
+</section>
+<details class=panel><summary>Separate parts · visibility and isolation</summary><div id=parts></div><button id=all>Show all</button> <button id=cloth>Cape only</button> <button id=export>Export pose data</button><p class=hint>Each part has one fixed texture. The rig interpolates mesh vertices between captured poses. The reference video is separate.</p></details>
+<details class=panel open><summary id=stats>Fit measurements</summary><p id=fit></p><small>Measured in the fitting renderer at all 97 source poses for the selected pass, with all parts visible. Silhouette is intersection over union of the filled foreground contours. Color is 1 minus mean absolute RGB error over the foreground union. Intermediate frames are interpolated and have no captured ground truth.</small></details>
+<section class="panel" id="integrity" aria-live="polite"></section>
+</main><style>
+.studies{grid-template-columns:repeat(3,minmax(0,1fr))}
+.studies canvas,.studies video{height:min(29vh,29vw)}
+.studies a{font-weight:600}
+@media(max-width:720px){.studies{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style><script src="meshguard.js"></script><script src="match.js"></script></html>

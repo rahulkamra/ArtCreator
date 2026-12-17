@@ -9,6 +9,7 @@ const workspaceBytes = () => fs.existsSync("state.json") ? fs.readFileSync("stat
 for (const dir of ["uploads", "requests"])
   fs.mkdirSync(dir, { recursive: true });
 const types = {
+  bin: "application/octet-stream", json:"application/json",
   mp4: "video/mp4",
   png: "image/png",
   jpg: "image/jpeg",
@@ -28,7 +29,7 @@ http
   .createServer(async (req, res) => {
     try {
       if (req.headers.host !== "127.0.0.1:4376") throw Error("Invalid host");
-      const path = req.url.slice(1) || "index.html";
+      const path = req.url.startsWith("/match.html?") ? "match.html" : req.url.slice(1) || "index.html";
       if (path.startsWith("animator/")) {
         const studio = await import("./animator/mount.mjs");
         req.url = req.url.slice("/animator".length);
@@ -154,6 +155,7 @@ http
       }
       if(file(path)&&!fs.existsSync(path)&&path.startsWith("uploads/"))await research.asset(path);
       const p =
+        (/^requests\/[a-f0-9-]{36}\/attack\/(rig\.json|pose\.bin|(?:[0-9]|1[0-4])\.png)$/.test(path) && path) ||
         (/^requests\/[a-f0-9-]{36}\/video-\d+\.mp4$/.test(path) && path) ||
         (/^examples\/[a-z0-9-]+\.webp$/.test(path) && "public/" + path) ||
         (path === "three.js" && require.resolve("three").replace("three.cjs","three.min.js")) || file(path) ||
