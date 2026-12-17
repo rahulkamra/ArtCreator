@@ -88,6 +88,18 @@ if(!bridge.preview&&bridge.record){
   restoreMotionJob()
   if(!job&&bridge.launchOptions)startJob(bridge.launchOptions)
 }
+if(!bridge.preview&&bones.length===15&&bones[14].name==='Straight knight sword'&&bones[14].parent===13&&bones[13].x===272&&bones[14].x===265){
+ const missing=()=>knightCycles(bones,order).filter(c=>!clips.some(old=>old.name===c.name))
+ if(missing().length){
+  const addCycles=btn('Add idle and walk',async()=>{
+   const created=missing()
+   if(!created.length)return
+   snapshot();clips.push(...created);clip=created[0];go(4);showBones=false;playing=true;ui()
+   if(await persist()){addCycles.remove();bridge.notice('Animation loops saved')}
+  })
+  toolbar.append(addCycles)
+ }
+}
 function routeUndo(event){
   if(!active||!host.isConnected||bridge.preview||globalThis.document.querySelector('dialog[open]'))return
   if(event.target!==globalThis.document.body&&!event.composedPath().includes(host))return
