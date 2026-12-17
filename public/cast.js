@@ -188,7 +188,7 @@ async function mixReferences(f, mix, refs, textOnly=false) {
   }
   return dna;
 }
-async function makeCast(different = false, approved = null) {
+async function makeCast(different = false, approved = null, requireStyleMatch = false) {
   const game = p,
     f = game.forms[0];
   const prior = game.items.find((x) => x.id === f.castId);
@@ -258,6 +258,7 @@ async function makeCast(different = false, approved = null) {
     if (mix?.camera) rules.camera = mix.camera.text;
     const prompt = {
       construction,
+      ...(requireStyleMatch && {requireStyleMatch:true}),
       project: game.name,
       style_version: "draft",
       textOnlyLineup:textOnly,

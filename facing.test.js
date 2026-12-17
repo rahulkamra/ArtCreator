@@ -8,6 +8,54 @@ const camera = require("node:vm").runInNewContext(
 const aligned = {body:true,head:true,eyes:true,nearFoot:true,farFoot:true};
 const {sliderGuide}=require("./public/rubric");
 const targets=[{trait:"outline",target:65},{trait:"geometry",target:15},{trait:"shape",target:57}];
+test("strict redraw turns a persistent miss into concrete drawing corrections",async()=>{
+  const result=await strictRun(n=>n===1?{scores:{outline:35,geometry:60,shape:57}}:{});
+  assert.match(result.requests[1],/one .*head width/i);
+  assert.match(result.requests[1],/pear/i);
+});
+test("strict prompt carries every control once without duplicated slider arrays",async()=>{
+  const {requests}=await strictRun(()=>({}));
+  const data=JSON.parse(requests[0].slice(requests[0].indexOf("{")));
+  assert.equal(data.visualTargets,undefined);
+  assert.equal(data.criticalStyle,undefined);
+  assert.deepEqual(data.controls.map(v=>v[1]),[65,15,57]);
+});
+test("wide ink respects detached mitten clearance and a fixed garment hem",async()=>{
+  const {requests}=await strictRun(()=>({}));
+  const req=requests[0];
+  assert.match(req,/white gap.*after inking/i);
+  assert.match(req,/stationary hem/i);
+  assert.doesNotMatch(req,/breaking wave/i);
+});
+test("a repeated miss escalates the drawing cue without changing targets",async()=>{
+  const {requests}=await strictRun(n=>n<3?{scores:{outline:35,geometry:50,shape:57}}:{});
+  assert.match(requests[2].split("{")[0],/eye width/i);
+  assert.match(requests[2].split("{")[0],/fluid/i);
+  assert.notEqual(requests[2],requests[1]);
+  assert.deepEqual(JSON.parse(requests[2].slice(requests[2].indexOf("{"))).controls.map(a=>a[1]),[65,15,57]);
+});
+async function strictRun(overrides) {
+  let n=0;
+  const requests=[];
+  const result=await render(async(input,files,json)=>{
+    if(!json){requests.push(input);return "image"+(++n)}
+    return JSON.stringify({subjectsPass:true,facing:[aligned],
+      mittens:[{left:true,right:true}],scores:{outline:65,geometry:15,shape:57},...overrides(n)});
+  },{...prompt,construction:"Two detached round fingerless mitten fists. Match hem width to head.",requireStyleMatch:true,visualTargets:targets},[],()=>{},()=>{});
+  return {...result,requests};
+}
+for(const side of ["left","right"])test("finger divisions on "+side+" mitten veto an otherwise perfect pose",async()=>{
+  const result=await strictRun(n=>n===1?{mittens:[{left:true,right:true,[side]:false}]}:{});
+  assert.equal(result.image,"image2");
+  assert.match(result.requests[1],/unbroken/i);
+});
+test("missing mitten evidence fails closed",async()=>{
+  await assert.rejects(strictRun(()=>({mittens:null})),/mitten/i);
+});
+for(const scores of [{outline:40,geometry:15},{outline:65,geometry:48},{outline:null,geometry:15}])
+  test("strict selection refuses unresolved scores "+JSON.stringify(scores),async()=>{
+    await assert.rejects(strictRun(()=>({scores:{...scores,shape:57}})),/style/i);
+  });
 test("large unrelated differences cannot bury the closer line and construction match",async()=>{
   let n=0;
   const result=await render(async(input,files,json)=>{
