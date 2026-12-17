@@ -2,12 +2,14 @@ const http = require("node:http"),
   fs = require("node:fs"),
   crypto = require("node:crypto");
 process.chdir(__dirname);
+const videoDirect=require('./video-direct')();
 const research=require("./research-client");
 const revision = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 const workspaceBytes = () => fs.existsSync("state.json") ? fs.readFileSync("state.json") : "null";
 for (const dir of ["uploads", "requests"])
   fs.mkdirSync(dir, { recursive: true });
 const types = {
+  mp4: "video/mp4",
   png: "image/png",
   jpg: "image/jpeg",
   webp: "image/webp",
@@ -69,6 +71,10 @@ http
         if(path==="explorer"||path==="rigs")return res.end(await research.forward(path,data));
         if(path==="character-identity"){await research.design(data.key);await research.asset(data.file);
           return res.end(JSON.stringify(await require("./identity-test").read(data,require("./codex").runResearch)));}
+        if(path==="describe-motion")return res.end(JSON.stringify(await require("./motion-description").describeMotion(data,require("./codex").runResearch)));
+        if(path==="video-direct")return res.end(JSON.stringify(await videoDirect(data)));
+        if(path==="video-queue")return res.end(JSON.stringify(require("./video-queue")(data)));
+        if(path==="video-draft")return res.end(JSON.stringify(require("./video-draft")(data)));
         if (path === "generation-history")
           return res.end(JSON.stringify(await require("./history").history(data)));
         if (path === "mix-rules" || path === "roster-sample") {
@@ -148,6 +154,7 @@ http
       }
       if(file(path)&&!fs.existsSync(path)&&path.startsWith("uploads/"))await research.asset(path);
       const p =
+        (/^requests\/[a-f0-9-]{36}\/video-\d+\.mp4$/.test(path) && path) ||
         (/^examples\/[a-z0-9-]+\.webp$/.test(path) && "public/" + path) ||
         (path === "three.js" && require.resolve("three").replace("three.cjs","three.min.js")) || file(path) ||
         (/^requests\/[a-f0-9-]{36}\/ref-\d+\.(png|jpg|webp)$/.test(path) && path) ||

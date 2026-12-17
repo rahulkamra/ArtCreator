@@ -466,10 +466,12 @@ async function followRedraw(game,record,retry=false){
     if(status())fillUnitAnimations()
   }finally{activeRedraws.delete(id)}
 }
-async function conceptMotion(selected){
+async function conceptMotion(selected,onPick){
   const target=motionOwner(),{text}=motionContext(target)
-  modal("Motion · "+(target.name||target.title||"Character"),'<p>Choose a clip to guide a new animation. Save a clip to bookmark it.</p>'+
+  modal("Motion · "+(target.name||target.title||"Character"),(onPick?'<button id="backVideo">Back to video draft</button><p>Preview a clip and use its poses to describe the motion.</p>':'<p>Choose a clip to guide a new animation. Save a clip to bookmark it.</p>')+
     '<form id="motionQuery" class="row"><input type=search aria-label="Find character motion" placeholder="Search characters or clips"><button>Search</button></form><div id="motionMatches" class=conceptGrid></div>')
+  if(typeof routeDialog==="function"&&(onPick||getParent()))routeDialog(onPick?"picker":"motion")
+  if(onPick)dlg.querySelector("#backVideo").onclick=()=>onPick(null)
   const box=dlg.querySelector('#motionMatches')
   let seq=0
   function play(x){
@@ -488,7 +490,17 @@ async function conceptMotion(selected){
     }
     for(const event of ['click','change'])view.addEventListener(event,()=>queueMicrotask(update))
     update();view.prepend(pin)
-    if(usableVariant(target)){
+    if(onPick){
+      const choose=document.createElement("button");choose.className="primary";choose.textContent="Use for video"
+      choose.onclick=()=>{
+        try{
+          const captured=s.captureMotion?.()
+          if(!captured||captured.index!==s.clip)throw Error("Wait for the clip to load.")
+          onPick({...captured,key:x.key,rig:x.rig,name:x.name,clip:x.clips[s.clip]})
+        }catch(e){toast(e.message)}
+      }
+      view.prepend(choose)
+    }else if(usableVariant(target)){
       const use=document.createElement("button");use.className="primary";use.textContent="Use this motion"
       use.onclick=()=>{try{prepareMotionReference(x,s,target,view)}catch(e){toast(e.message)}}
       view.prepend(use)

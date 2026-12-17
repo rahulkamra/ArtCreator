@@ -2113,7 +2113,8 @@ function detail() {
       .join("") +
     "</div>";
   if(subview==="Animations")return head+'<div class=row><h2>Animations</h2>'+
-    btn("Choose motion","conceptMotion()","plus","primary push")+
+    btn("Video first","prepareVideo()","video","push")+
+    btn("Choose motion","conceptMotion()","plus","primary")+
     '</div><div id=unitAnimations class=conceptGrid>Loading…</div>';
   if (subview === "New variant") return head + variantEditor(base);
   if (subview === "Overview")

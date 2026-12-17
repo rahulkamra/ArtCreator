@@ -7,6 +7,8 @@ const historyButton = () =>
   btn("Generation history", "openGenerations()", "history", "dest-7");
 async function openGenerations(dir) {
   page = 7;
+  generationSelected=dir||"";
+  if(dir){historyFilter="";historyStatus="Activity"}
   window.scrollTo(0, 0);
   drawGenerations();
   try {
@@ -34,11 +36,13 @@ function drawGenerations() {
   workspaceMain().innerHTML =
     "<header>Local workspace · All projects</header><div class=row><h1>Generation history</h1>" +
     btn("Refresh", "openGenerations()", "refresh-cw", "push") +
-    '</div><div class=historyLayout><section><input type=search aria-label="Search generations" placeholder="Search project or subject" value="' +
+    '</div><div class=historyLayout><section><input type=search aria-label="Search generations" placeholder="Search project, subject or video prompt" value="' +
     esc(historyFilter) +
     '" oninput="historyFilter=this.value;historyLimit=40;filterHistory()"><select aria-label="Generation status" onchange="historyStatus=this.value;historyLimit=40;filterHistory()">' +
     [
       "Activity",
+      "Higgsfield video",
+      "Draft",
       "all",
       "Complete",
       "Running",
@@ -70,10 +74,10 @@ function historyDate(t) {
 function filterHistory() {
   const rows = generationRows.filter(
     (r) =>
-      (historyStatus === "all" ||
+      (historyStatus === "all" || (historyStatus==="Higgsfield video" && r.video) ||
         historyStatus === r.status ||
         (historyStatus === "Activity" && r.status !== "Request only")) &&
-      (r.source + " " + r.title + " " + r.dir)
+      (r.source + " " + r.title + " " + r.dir + " " + (r.search||""))
         .toLowerCase()
         .includes(historyFilter.trim().toLowerCase()),
   );
@@ -267,6 +271,7 @@ function historyStep(e) {
   );
 }
 function generationTimeline(events, r, historic) {
+  if(r.video)return videoTimeline(events);
   if(events.some(e=>e.type==="animation"))return events.filter(e=>e.type==="animation").map(e=>
     '<section><small>'+esc(historyDate(e.time))+'</small><h3>'+esc(e.role)+' · '+esc(e.status)+'</h3>'+
     (e.error?'<p>'+esc(e.error)+' Open the character in Animator to retry.</p>':"")+
@@ -345,6 +350,7 @@ function generationTimeline(events, r, historic) {
 }
 async function selectGeneration(dir, scroll = false) {
   generationSelected = dir;
+
   for (const el of document.querySelectorAll(".historyItem"))
     el.classList.toggle("selected", el.dataset.dir === dir);
   const dest = $("#historyDetail");
@@ -373,15 +379,18 @@ async function selectGeneration(dir, scroll = false) {
       (historic
         ? "<small>Only saved details are available for this request.</small>"
         : "") +
-      historyJSON(prompt, "Original request JSON") +
+      (r.video?'<p style="white-space:pre-wrap">'+esc(prompt.params?.prompt||"")+'</p>':"")+
+      historyJSON(prompt, r.status==="Draft"?"Local draft JSON":"Original request JSON") +
       historyImages(
         refs.map((x) => dir + "/" + x.file),
         refs.map((x) => x.role),
       ) +
+      (r.video&&prompt.motionStudy?historyImages([dir+"/ref-2.png"],["Analysis only · "+prompt.motionStudy.clip]):"")+
       "</section><div class=historySteps>" +
       generationTimeline(events, r, historic) +
       "</div>" + (prompt.kind==="Character description test"&&r.image&&prompt.sourceFile?
       '<section><h2>Local comparison</h2>'+identityComparison(prompt.sourceFile,r.image,selectedOverlap(events,r.image),prompt.usePeers)+'</section>':"");
+    if(r.video)videoActions(dir,prompt,events);
     if (scroll) dest.scrollIntoView({ block: "start" });
   } catch (e) {
     dest.textContent = e.message;

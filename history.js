@@ -156,6 +156,17 @@ function detail(dir, existing) {
     ),
     ...outcome(events, require("./codex").isRunning(dir)),
   };
+  if(prompt.kind==="Higgsfield video"){
+    const last=events.at(-1);
+    summary.video=true;
+    summary.entityId=prompt.entityId;
+    summary.match=["rig.json","pose.bin"].every(file=>fs.existsSync(dir+"/attack/"+file));
+    summary.source+=" · Higgsfield video · Happy Wan";
+    summary.status=last?.status||"Draft";
+    summary.attempts=events.filter(e=>e.action==="submitted").length;
+    summary.search=[prompt.motionStudy?.clip,prompt.motionStudy?.name,prompt.params?.prompt,...events.flatMap(e=>[e.params?.prompt,e.params?.model,e.job,e.error])].join(" ");
+    return {summary,prompt,events,historic:false};
+  }
   if(prompt.kind==="Animator motion"){
     const last=events.at(-1);
     summary.status=last?.status==="Cancelled"?"Incomplete":last?.status||"Incomplete";
@@ -173,7 +184,7 @@ async function history({ dir }) {
     const folder = "requests/" + id;
     if (!valid.test(folder)) continue;
     try {
-      if (!cache.has(folder) || saved.has(folder) || cache.get(folder).status === "Running") {
+      if (!cache.has(folder) || cache.get(folder).video || saved.has(folder) || cache.get(folder).status === "Running") {
         cache.set(folder, detail(folder, saved.get(folder)).summary);
         if (rows.length % 40 === 0) await new Promise((r) => setImmediate(r));
       }
