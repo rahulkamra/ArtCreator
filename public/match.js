@@ -1,9 +1,14 @@
 'use strict';
+function clipRange(meta,count){
+ const first=meta.startPose||0,rate=meta.rate||24
+ const end=Math.ceil(count*60/rate)-1
+ return {start:first/rate,end,strike:Math.min(end,Math.max(0,((meta.strikePose??(meta.record?56:44))-first)*60/rate))}
+}
 function rigParts(r,meta){
  if(!r)throw Error("Rig missing from this browser")
  if(r.source?.id!==meta.entity)throw Error("Rig belongs to another entity")
  if(r.trashed&&meta.readOnlySource!==r.id)throw Error("Saved rig is in Trash")
- if(!r.bones||r.bones.length!==meta.parts.length-1)throw Error("Expected "+(meta.parts.length-1)+" parts, found "+(r.bones?.length||0))
+ if(!r.bones||r.bones.length!==meta.parts.length-(meta.front||meta.parts.at(-1)?.name==="Shield"?1:0))throw Error("Expected "+(meta.parts.length-(meta.front||meta.parts.at(-1)?.name==="Shield"?1:0))+" parts, found "+(r.bones?.length||0))
  for(const [i,b] of r.bones.entries())if(b.name!==meta.parts[i].name||!b.img.startsWith('data:image/png'))throw Error("Artwork mismatch on layer "+i+" "+b.name)
  return r.bones
 }
@@ -17,7 +22,7 @@ async function savedParts(meta){
  })
  return rigParts(r,meta)
 }
-if(typeof module!=='undefined')module.exports={rigParts}
+if(typeof module!=='undefined')module.exports={rigParts,clipRange}
 else{
 const el=id=>document.getElementById(id);
 const id=location.hash.slice(1),root='/requests/'+id+'/',path=root+'attack/';
@@ -66,12 +71,13 @@ async function start(){
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
  const line=gl.getUniformLocation(prog,"line"),parts=meta.parts,indices=[],edges=[],coords=[];
  const raw=new Int16Array(await (await get("pose.bin")).arrayBuffer()),stride=meta.vertices*2,N=raw.length/stride;
+ const range=clipRange(meta,N);el("seek").max=range.end;
  if(N!==meta.order.length)throw Error("Pose count mismatch");
  const base=Float32Array.from(raw,n=>n/16),current=new Float32Array(stride);
  const saved=meta.record?await savedParts(meta):null
  const load=async src=>{const im=new Image();im.src=src;await im.decode();return im}
- if(saved)el("stats").parentElement.querySelector("small").textContent="Motion fitted to the video with interpolated poses. The shield has front and back artwork. No numerical similarity score has been calculated."
- const reverse=saved?await load(path+'1.png'):null
+ if(saved)el("stats").parentElement.querySelector("small").textContent="Motion fitted to the video with interpolated poses. The left panel shows the original footage. No numerical similarity score has been calculated."
+ const reverse=saved&&meta.front?await load(path+'1.png'):null
  const images=await Promise.all(parts.map(async(p,i)=>{
    if(!saved)return load(path+i+'.png')
    if(i===saved.length)return load(path+'0.png')
@@ -257,33 +263,33 @@ async function start(){
   }
   el("seek").value=frame;
   el("time").textContent=(frame/60).toFixed(3)+" s";
-  el("readout").textContent="Frame "+frame+" / 242 · "+(Number.isInteger(t)?"Source pose "+a:"Between poses "+a+" and "+b);
+  el("readout").textContent="Frame "+frame+" / "+range.end+" · "+(Number.isInteger(t)?"Source pose "+a:"Between poses "+a+" and "+b);
   const scores=stage?meta.smoothed?.[stage-1]:meta.scores;
-  if(!scores){el("stats").textContent=saved?"Saved rig · "+saved.length+" parts + shield · 24 fps source":"Measurements unavailable";el("fit").textContent="";return}
+  if(!scores){el("stats").textContent=saved?"Saved rig · "+saved.length+" parts"+(reverse?" + shield":"")+" · 24 fps source":"Measurements unavailable";el("fit").textContent="";return}
   const avg=j=>(scores.reduce((sum,row)=>sum+row[j],0)/N).toFixed(2);
   el("stats").textContent=(stage?"Smooth × "+stage:"Frame match")+" · "+avg(0)+"% silhouette · "+avg(1)+"% color";
   const score=scores[a];
   el("fit").textContent="Source pose "+a+" · "+score[0].toFixed(2)+"% silhouette · "+score[1].toFixed(2)+"% color";
  }
  function seek(n){
-  frame=Math.max(0,Math.min(242,n));
-  video.currentTime=frame/60+.0001;paint();
+  frame=Math.max(0,Math.min(range.end,n));
+  video.currentTime=range.start+frame/60+.0001;paint();
  }
  function stop(){
   playing=false;video.pause();cancelAnimationFrame(raf);el("play").textContent="▶ Play";
  }
  function tick(now){
   if(!playing)return;
-  let f=video.ended?243:Math.floor(video.currentTime*60);
-  if(f>=243){
-   if(!el("loop").checked){stop();seek(242);return}
-   f=0;initial=0;anchor=now;video.currentTime=0;video.play();
+  let f=video.ended?range.end+1:Math.max(0,Math.floor((video.currentTime-range.start)*60));
+  if(f>range.end){
+   if(!el("loop").checked){stop();seek(range.end);return}
+   f=0;initial=0;anchor=now;video.currentTime=range.start;video.play();
   }
   if(f!==frame){frame=f;paint()}raf=requestAnimationFrame(tick);
  }
  async function play(){
   if(playing)return stop();
-  if(frame>=242)seek(0);
+  if(frame>=range.end)seek(0);
   playing=true;el("play").textContent="Ⅱ Pause";video.playbackRate=+el("speed").value;
   try{await video.play();if(!playing)return;anchor=performance.now();initial=frame;raf=requestAnimationFrame(tick)}catch{stop()}
  }
@@ -295,7 +301,7 @@ async function start(){
  }
  el("prev").onclick=()=>step(-1);el("next").onclick=()=>step(1);
  el("prevKey").onclick=()=>step(-1,true);el("nextKey").onclick=()=>step(1,true);
- el("strike").onclick=()=>{stop();seek(saved?140:110)};
+ el("strike").onclick=()=>{stop();seek(range.strike)};
  el("seek").oninput=e=>{stop();seek(Math.round(+e.target.value))};
  el("all").onclick=()=>visible();el("cloth").onclick=()=>visible(saved?[3,4,9]:[6,8,13]);
  el("wire").onchange=el("bones").onchange=paint;
@@ -316,7 +322,7 @@ async function start(){
   if(e.key===" ")play();
   if(e.key==="ArrowRight"||e.key==="ArrowLeft")step(e.key==="ArrowRight"?1:-1,e.shiftKey);
  };
- el("state").textContent="";seek(Math.max(0,Math.min(242,Number(url.searchParams.get("frame"))||0)));
+ el("state").textContent="";seek(Math.max(0,Math.min(range.end,Number(url.searchParams.get("frame"))||0)));
 }
 start().catch(e=>el("state").textContent=e.message);
 }
