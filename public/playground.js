@@ -27,9 +27,42 @@ function playCurrentCast(){
   const index=projectStyles().findIndex(s=>s.project===p && s.item?.id===p.forms[0].castId);
   if(index>=0) openPlayground(db.profiles.length+index);
 }
+function approvedReference(g){
+  const lock=g.lock||g.project?.lock;
+  return lock?.refs?.find(file=>/approved cast/i.test(lock.previewRoles?.[file]||"")) || lock?.refs?.at(-1);
+}
+function benchmark(g){
+  const file=g.project?.styleBenchmark;
+  return file && file===approvedReference(g) ? file : undefined;
+}
+function setPlaySource(g,mode){
+  if(g.project){
+    if(mode==="benchmark")g.project.styleBenchmark=approvedReference(g);
+    else delete g.project.styleBenchmark;
+    g.project.textOnlyCharacters=mode==="settings";
+    save();
+  }
+  const v=playgrounds.get(g.key);
+  if(v)v.settingsOnly=mode==="settings";
+  draw();
+}
 function applyProjectStyle(prompt,g){
   if(g.lock && entitiesReady(g.project))prompt.lockedVersion=g.project.playStyleId
   const source=g.item?.prompt, rules=g.lock || g.item.cast.rules;
+  const file=benchmark(g);
+  if(file && !prompt.settingsOnly){
+    const role="Visual style benchmark only. Match the reference's proportions, line thickness and colors, shadow shapes, material finish, scale, floating hands and tiny feet. Do not transfer its identity, haircut, clothing, weapons or pose.";
+    Object.assign(prompt,{
+      project:g.project.name,style_version:g.version,projectStyle:true,
+      references:[{file,role}],characters:[prompt.subjects],
+      style:{camera:rules.camera,direction:g.project.lock?.direction},
+      construction:rules.construction||g.item?.cast?.construction,
+      priorities:"The attached artwork defines the shared visual language. The subject description determines personality, silhouette and equipment. Draw a different teammate who could stand beside the reference at the same scale. Keep the selected facing through eyes, head, body and both feet. Show only the new unit."
+    });
+    delete prompt.characterAssets;
+    delete prompt.researchStyle;
+    return;
+  }
   const targets=rules.visualTargets || source?.visualTargets || targetRules(g.item?.cast.mix);
   const guide=sliderGuide(targets);
   const {refs,previewRoles,...style}=rules;
@@ -45,7 +78,7 @@ function applyProjectStyle(prompt,g){
   delete prompt.researchStyle;
 }
 function playReference(g) {
-  if(g.project)return g.file;
+  if(g.project)return benchmark(g)||g.file;
   return (
     [...(g.evidence || []), ...(g.sheets || [])].find(
       (x) => x.category === "characters" && x.file,
@@ -73,6 +106,7 @@ async function openPlayground(index) {
     playgrounds.set(g.key, { text: "", rows: [], selected: 0 });
   const v = playgrounds.get(g.key);
   if(g.project&&!g.file)v.settingsOnly=true;
+  if(g.project)v.settingsOnly=!!g.project.textOnlyCharacters||!playReference(g);
   if (v.loaded || v.loading || !playReady(g)) return go(6);
   v.loading = true;
   go(6);
@@ -153,10 +187,12 @@ function playgroundPanel() {
     title +
     `<div class="labLayout playLayout"><section>${picker}
   <label for="playMode">Style source</label>
-  <select id="playMode" onchange="playgrounds.get(playGame.key).settingsOnly=this.value==='settings';draw()" ${v.running?"disabled":""}>
-    <option value="images" ${!playReference(g)?"disabled":""}>Settings and reference images</option>
+  <select id="playMode" onchange="setPlaySource(playGame,this.value)" ${v.running?"disabled":""}>
+    <option value="images" ${(g.project?!g.file:!playReference(g))?"disabled":""}>Settings and reference images</option>
+    ${approvedReference(g)?'<option value="benchmark" '+(benchmark(g)?'selected':'')+'>Match approved artwork</option>':""}
     <option value="settings" ${v.settingsOnly?"selected":""}>Settings only · text to image</option>
   </select>
+  ${benchmark(g)&&!v.settingsOnly?'<p>Project default · Match this artwork’s style and give each new character a distinct identity.</p><img width="112" alt="Approved style reference" src="'+esc(benchmark(g))+'">':""}
   ${v.settingsOnly?"<p>Generation uses text only. The reviewer sees generated candidates and written style rules. One automatic retry if needed.</p>":""}
   <label for="playPrompt">Describe your character</label>
   ${v.running || v.loading ? "" : upload("Choose picture", "play-character")}
