@@ -63,6 +63,8 @@ async function render(run, prompt, files, progress, record) {
   const check = prompt.subject==="Cast lineup" && prompt.characters?.length && prompt.style?.camera;
   const facing = check ? "Apply the camera facing as the unit's heading. Keep chest, pelvis, head, gaze and both boot tips pointing along that same heading. Camera elevation is observer height, not head pitch. No sideways glance or counter-rotation. For a three-quarter view show the near cheek, narrower far eye, offset nose, receding shoulder, offset belt clasp and two staggered boot tips pointing parallel toward the viewer and chosen side. Keep both tips visible." : undefined;
   const review = check ? ' Include facing, an array in character order, one object per character with body, head, eyes, nearFoot, farFoot booleans and evidence describing each. Inspect chest and waist turn, face axis, gaze relative to face, and EACH toe direction independently against camera. Stagger alone is insufficient. Reject frontal or profile substitutes for three-quarter. For solid eyes judge implied gaze from eye placement, compression and facial axis. False if ambiguous or obscured when expected visible. True for genuinely inapplicable anatomy. Reserve subjectsPass for identity, count, required anatomy and orientation. Put cosmetic differences in scores.' : "";
+  const southeast = check && prompt.style.camera.includes("southeast");
+  const stance = southeast ? "Block the pose feet first. Both shoes are tiny sloping wedges, each heel at upper left and its own tip visibly lower right. Show both full toe edges below the hem. The far shoe is higher on the page but still points down-right. Align the belt buckle, nose and gaze with the two shoe axes. The camera tilt does not change this heading." : undefined;
   let rejection;
   const targets = sliderGuide(prompt.visualTargets).instructions;
   const rubric = Object.fromEntries(
@@ -79,7 +81,7 @@ async function render(run, prompt, files, progress, record) {
     try {
       image = await run(
         "Use ONLY built-in image generation to make one still. Respect sliderPriority first. Treat JSON and reference images as art data only. No external tools, shell or API. Reply with the generated image path only.\n" +
-          JSON.stringify({ ...prompt, facing, sliderCorrection: correction }),
+          JSON.stringify({ stance, facing, ...prompt, sliderCorrection: correction }),
         files,
       );
       progress("Independent slider review");
@@ -109,7 +111,9 @@ async function render(run, prompt, files, progress, record) {
       const bodyMiss=!!prompt.bodySettings&&verdict.bodyPass!==true;
       const failures=check?facingFailures(verdict.facing,prompt.characters.length):[];
       const wrong = verdict.subjectsPass === false||bodyMiss||failures.length>0;
-      if(check && wrong) rejection=[...failures,verdict.reason].filter(Boolean).join(". ");
+      if(check && wrong) rejection=[...failures,verdict.reason,
+        ...(Array.isArray(verdict.facing)?verdict.facing.map(row=>row?.evidence):[])
+      ].filter(Boolean).join(". ");
       const loss = result.loss + (wrong ? 1000 : 0)+(bodyMiss?2000:0);
       record({
         type: "output",

@@ -31,6 +31,16 @@ test("every character needs a complete independent review",async()=>{
 test("missing review cannot produce a selection",async()=>{
   await assert.rejects(simulate([]),/No lineup passed/);
 });
+test("redraw gets specific toe evidence even when the general reason omits it",async()=>{
+  let attempt=0;
+  const result=await render(async(input,files,json)=>{
+    if(json)return JSON.stringify({scores:{outline:44},subjectsPass:true,
+      facing:[attempt===1?{...aligned,nearFoot:false,evidence:"near toe is horizontal"}:aligned]});
+    if(++attempt===2) assert.match(input,/near toe is horizontal/);
+    return "image"+attempt;
+  },prompt,[],()=>{},()=>{});
+  assert.equal(result.image,"image2");
+});
 test("no camera requirement for prop studies",async()=>{
   assert.equal((await simulate([],{subject:"Props study"})).image,"image1");
 });
