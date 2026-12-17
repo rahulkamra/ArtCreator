@@ -775,6 +775,7 @@ function draw() {
         ? stylePage()
         : pendingArt() + editor());
   if ($("#entityShelf")) fillEntityShelf();
+  if ($("#poseMedia")) restorePoseStudy($("#poseMedia"))
   if ($("#unitAnimations")) fillUnitAnimations();
   if ($("#motionSuggestions")) suggestMotion();
   const chat = $("#artChat");
@@ -2168,11 +2169,51 @@ function detail() {
     esc(v.notes) +
     "</textarea>" +
     miniPlanner(v) +
-    btn(hero?"Generate pose":"Generate variation", "varyDesign()", "sparkles", "primary wide") +
-    "</section><div><h2>Saved variations</h2>" +
-    (related(base, 3) || "<p>Each result stays with this design.</p>") +
+    (pendingPose(base,v.choice)?'<button class="primary wide" disabled>Generating '+esc(v.choice)+'…</button><p role=status><progress></progress> ImageGen is working. You can leave this page.</p>':btn(hero?"Generate pose":"Generate variation", "varyDesign()", "sparkles", "primary wide")) +
+    "</section><div><h2>Saved "+esc(v.choice)+" poses</h2>" +
+    poseGallery(base,v.choice) +
     "</div></div>"
   );
+}
+const posePreparing=new Set()
+function matchesPose(x,id,choice){
+  return x.kind===3&&(x.variantId||x.parent)===id&&(x.poseChoice||x.name?.split(" · ").at(-1))===choice
+}
+function pendingPose(base,choice){
+  return posePreparing.has(base.id+":"+choice)||p.items.some(x=>matchesPose(x,base.id,choice)&&x.running)
+}
+function poseGallery(base,choice){
+  const rows=p.items.filter(x=>matchesPose(x,base.id,choice))
+  return rows.map((x,i)=>'<section><h3>'+esc(choice)+' · '+(rows.length-i)+'</h3>'+
+    (x.running?'<p role=status>Generating pose…</p>':(x.image?pic(x.image):'<p role=alert>'+esc(x.error||"No result")+'</p>')+
+    '<p>'+esc(x.prompt?.direction)+'</p>'+btn("Move to Trash","trashPose("+p.items.indexOf(x)+")","trash-2"))+'</section>').join("")||'<p>No saved '+esc(choice.toLowerCase())+' poses yet.</p>'
+}
+function trashPose(index){
+  const x=p.items[index]
+  if(!x||x.running||!matchesPose(x,getParent().id,getParent().variation.choice))return
+  ;(p.poseTrash??=[]).unshift(x)
+  p.items.splice(index,1);save();draw();toast("Pose moved to Trash")
+}
+function poseTrashRows(){
+  return db.games.flatMap((game,g)=>(game.poseTrash||[]).map((x,i)=>({game,g,x,i})))
+}
+function restorePose(g,i){
+  const game=db.games[g],x=game?.poseTrash?.[i]
+  if(!x)return
+  game.poseTrash.splice(i,1);game.items.unshift(x);dlg.close();save();draw();toast("Pose restored")
+}
+function studyKey(){
+  return "pose-study/"+p.routeId+"/"+getParent().id+"/"+getParent().variation.choice
+}
+function rememberStudy(clip){
+  try{sessionStorage.setItem(studyKey(),JSON.stringify(clip))}
+  catch{toast("Reference too large to keep after refresh.")}
+}
+function restorePoseStudy(media){
+  try{
+    const clip=JSON.parse(sessionStorage.getItem(studyKey()))
+    if(clip?.sheet)displayPoseStudy(media,clip)
+  }catch{}
 }
 function choosePose(choice){
   const v=getParent().variation
@@ -2194,6 +2235,7 @@ function pickAtlasPose(){
   },true)
 }
 function displayPoseStudy(media,clip){
+  rememberStudy(clip)
   const label=document.createElement("p")
   label.textContent=[clip.name,clip.clip].filter(Boolean).join(" · ")
   media.replaceChildren(label)
@@ -2203,7 +2245,7 @@ function displayPoseStudy(media,clip){
   const source=new Image()
   source.onload=()=>{
     if(!grid.isConnected)return
-    let selected=null
+    let selected=clip.selected??null
     const describe=document.createElement("button")
     describe.textContent="Let Codex choose and describe a pose"
     for(let i=0;i<16;i++){
@@ -2212,13 +2254,18 @@ function displayPoseStudy(media,clip){
       frame.getContext("2d").drawImage(source,i%4*320,Math.floor(i/4)*256,320,256,0,0,320,256)
       button.style.cssText="padding:2px;display:block;min-width:0"
       button.append(frame,clip.samples[i].toFixed(2)+"s")
+      button.classList.toggle("active",selected===i)
       button.onclick=()=>{
-        selected=selected===i?null:i
+        if(describe.disabled)return
+        selected=i;clip.selected=i;rememberStudy(clip)
         Array.from(grid.children).forEach((el,k)=>el.classList.toggle("active",selected===k))
-        describe.textContent=selected===null?"Let Codex choose and describe a pose":"Describe frame "+(i+1)
+        describe.textContent="Describe frame "+(i+1)
+        label.textContent=clip.name+" · Frame "+(i+1)+" selected"
+        describePose(describe,stillPose(frame))
       }
       grid.append(button)
     }
+    if(selected!==null)describe.textContent="Describe frame "+(selected+1)
     describe.onclick=()=>describePose(describe,selected===null?clip:stillPose(grid.children[selected].firstChild))
     media.append(describe)
   }
@@ -2234,6 +2281,8 @@ function stillPose(image){
 async function describePose(button,clip){
   const input=$("#poseDirection"),status=$("#poseProgress"),pose=getParent().variation.choice
   button.disabled=true
+  const previous=button.textContent
+  button.textContent="Describing pose…"
   status.textContent="Describing "+pose.toLowerCase()+" pose…"
   try{
     const {description}=JSON.parse(await post("describe-motion",JSON.stringify({pose,still:clip.still,duration:clip.duration,samples:clip.samples,sheet:clip.sheet})))
@@ -2242,7 +2291,7 @@ async function describePose(button,clip){
     input.dispatchEvent(new Event("input",{bubbles:true}))
     status.textContent="Review the direction below before generating."
   }catch(e){status.textContent=e.message}
-  finally{button.disabled=false}
+  finally{button.disabled=false;button.textContent=previous}
 }
 function loadPoseFile(file){
   if(!file)return
@@ -2253,6 +2302,7 @@ function loadPoseFile(file){
   const watcher=new MutationObserver(()=>{
     if(!view.isConnected){watcher.disconnect();URL.revokeObjectURL(url)}
   })
+  sessionStorage.removeItem(studyKey())
   media.replaceChildren(view,button)
   watcher.observe(document.body,{childList:true,subtree:true})
   status.textContent=""
@@ -2307,6 +2357,7 @@ async function varyDesign() {
   const base = getParent(),
     game = p,
     { choice, notes } = base.variation;
+  if(pendingPose(base,choice))return toast("This pose is already generating")
   if (choice === "Custom" && !notes?.trim())
     return toast("Describe the variation first.");
   const { refs, ...style } = designStyle(base);
@@ -2338,21 +2389,25 @@ async function varyDesign() {
   };
   applyChoices(prompt, base.variation);
   applyCamera(prompt, itemCamera(base));
+  const key=base.id+":"+choice
+  posePreparing.add(key)
   try {
+    draw()
     const dir = await prepareArtwork(prompt);
     const x = {
       dir,
       id: crypto.randomUUID(),
       parent: base.id,
       variantId: base.id,
+      poseChoice:choice,
       kind: 3,
       name,
       prompt,
     };
     game.items.unshift(x);
-    generate(x);
+    posePreparing.delete(key);generate(x);
   } catch (e) {
-    alert(e.message);
+    posePreparing.delete(key);draw();alert(e.message);
   }
 }
 
@@ -2923,8 +2978,9 @@ async function trashView() {
   trashedMotions=await readMotionTrash();
   modal(
     "Trash",
-    db.trash?.length || trashedMotions.length
+    db.trash?.length || trashedMotions.length || poseTrashRows().length
       ? btn("Empty Trash", "confirmEmptyTrash()", "trash-2", "danger") +
+        poseTrashRows().map(({game,g,x,i})=>'<div class="row trashRow"><b>'+esc(x.name)+'</b> · '+esc(game.name)+btn("Restore","restorePose("+g+","+i+")","undo","push")+'</div>').join("") +
         trashedMotions.map(({game,name},i)=>'<div class="row trashRow"><div><b>'+esc(name)+'</b><p>Animation · '+esc(game.name)+'</p></div>'+btn("Restore","restoreMotion("+i+")","undo","push")+'</div>').join("") +
         (db.trash||[])
           .map(
@@ -2943,7 +2999,7 @@ async function trashView() {
 }
 function confirmEmptyTrash() {
   const motions=trashedMotions.slice();
-  const count = (db.trash?.length||0)+motions.length;
+  const count = (db.trash?.length||0)+motions.length+poseTrashRows().length;
   if (!count) return trashView();
   const snapshot = JSON.stringify(db.trash);
   modal(
@@ -2965,9 +3021,11 @@ function confirmEmptyTrash() {
       if (snapshot !== JSON.stringify(latest?.trash) || snapshot !== JSON.stringify(db.trash))
         throw Error("Trash changed. Reload the workspace and review it again.");
       await purgeMotions(motions,db.trash||[]);
-      if(db.trash?.length){
+      if(db.trash?.length||poseTrashRows().length){
+        for(const game of latest.games)delete game.poseTrash;
         latest.trash = [];
         await post("state", JSON.stringify(latest));
+        for(const game of db.games)delete game.poseTrash;
         db.trash = [];
       }
       trashedMotions=[];
@@ -2990,7 +3048,7 @@ function restoreProject(i) {
   toast("Project restored");
 }
 function trashButton() {
-  const count=(db.trash?.length||0)+trashedMotions.filter(x=>db.games.includes(x.game)).length;
+  const count=(db.trash?.length||0)+poseTrashRows().length+trashedMotions.filter(x=>db.games.includes(x.game)).length;
   return btn(
     "Trash"+(count?" ("+count+")":""),
     "trashView()",

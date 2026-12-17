@@ -134,6 +134,7 @@ function mountRigs(s) {
     playing = !v;
     play.textContent = v ? "Play" : "Pause";
   }
+  let pending
   async function change() {
     const id = ++serial,
       x = s.items[s.selected];
@@ -155,14 +156,25 @@ function mountRigs(s) {
     view?.dispose();
     view = null;
     canvas.style.visibility = "hidden";
-    msg.textContent = "Loading clip…";
+    pending?.abort()
+    const controller=pending=new AbortController()
+    const retry=document.createElement("button")
+    retry.textContent="Retry clip"
+    retry.onclick=()=>change()
+    const started=performance.now()
+    let phase="Downloading motion"
+    const update=()=>{if(id===serial)msg.replaceChildren(phase+" · "+Math.floor((performance.now()-started)/1000)+"s ",retry)}
+    update()
+    const tickStatus=setInterval(update,1000)
+    const deadline=setTimeout(()=>controller.abort(),45000)
+    const stopped=new Promise((_,reject)=>controller.signal.addEventListener("abort",()=>reject(Error("Clip timed out. Retry or choose another clip.")),{once:true}))
+
+    stopped.catch(()=>{})
     try {
-      const d = JSON.parse(
-        await post(
-          "rigs",
-          JSON.stringify({ key: s.key, id: x.id, clip: s.clip, skin: s.skin }),
-        ),
-      );
+      const response=await fetch("rigs",{method:"POST",body:JSON.stringify({key:s.key,id:x.id,clip:s.clip,skin:s.skin}),signal:controller.signal})
+      const raw=await response.text()
+      if(!response.ok)throw Error(raw)
+      const d=JSON.parse(raw)
       if (id !== serial || !el.isConnected) return;
       skins.hidden = !d.skins?.length;
       if (!skins.hidden) {
@@ -176,7 +188,10 @@ function mountRigs(s) {
           change();
         };
       }
-      const v = await rigView(canvas, d);
+      phase="Loading artwork";update()
+      const task=rigView(canvas,d)
+      task.then(v=>{if(controller.signal.aborted)v.dispose()},()=>{})
+      const v=await Promise.race([task,stopped]);
       if (id !== serial || !el.isConnected) {
         v.dispose();
         return;
@@ -197,8 +212,10 @@ function mountRigs(s) {
             ? "Sprite sequence · Estimated 15 fps · No bones"
             : "Baked mesh · No bones";
     } catch (e) {
-      if (id === serial)
-        msg.textContent = "Clip unavailable · " + e.message.slice(0, 150);
+      if(id===serial)msg.replaceChildren(controller.signal.aborted?"Clip timed out. ":"Clip unavailable · "+String(e?.message||"Artwork failed to load").slice(0,150)+" ",retry)
+    }finally{
+      clearTimeout(deadline);clearInterval(tickStatus)
+      if(pending===controller)pending=null
     }
   }
   s.captureMotion=()=>{
@@ -221,7 +238,7 @@ function mountRigs(s) {
   }
   function tick(now) {
     if (!el.isConnected) {
-      view?.dispose();
+      pending?.abort();view?.dispose();
       return;
     }
     if (view) {

@@ -10,6 +10,17 @@ function normalize(raw){
    throw Error("Use HTTPS or local HTTP. Omit credentials, query and fragment.");
  return url.href.replace(/\/+$/,"").replace(/\/v1$/,"");
 }
+function sameTunnel(base,latest){
+ return /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(base)&&base===latest.trim()
+}
+let loopback
+function nearby(base){
+ if(base===local)return
+ try{
+  const latest=fs.readFileSync('../GameResearch/.local/atlas-public-url.txt','utf8')
+  if(sameTunnel(base,latest))return loopback??=client(local)
+ }catch{}
+}
 function client(base){
 const axes=crypto.createHash("sha256").update(JSON.stringify(require("./public/rubric").axes)).digest("hex");
 const cache=".cache/"+crypto.createHash("sha256").update(base+axes).digest("hex").slice(0,20);
@@ -60,6 +71,7 @@ function asset(file){
  if(!media.test(file))throw Error("Invalid research asset");
  return once(file,async()=>{
   if(fs.existsSync(file))return;
+  const peer=nearby(base);if(peer)try{return await peer.asset(file)}catch{}
   await handshake();
   const r=await call(file,{},30000);
   if(!r.headers.get("content-type")?.startsWith("image/"))throw Error("Invalid research media");
@@ -88,7 +100,25 @@ async function design(key,images=false){
  }
  return catalog;
 }
+const recent=new Map()
 async function forward(route,data){
+ if(route!=="rigs"||!data.id||data.scan)return send(route,data)
+ const key=JSON.stringify(data),hit=recent.get(key)
+ if(hit&&Date.now()-hit.time<60000)return hit.body
+ return once("clip:"+key,async()=>{
+   const peer=nearby(base)
+   let body
+   if(peer)try{body=await peer.forward(route,data)}catch{}
+   body??=await send(route,data)
+   if(body.length<12000000){
+     recent.delete(key)
+     if(recent.size>=4)recent.delete(recent.keys().next().value)
+     recent.set(key,{time:Date.now(),body})
+   }
+   return body
+ })
+}
+async function send(route,data){
  await handshake();
  return (await call(route,{method:"POST",body:JSON.stringify(data)},120000)).text();
 }
@@ -112,4 +142,4 @@ async function configure({url,save}){
  }
  return {url:base,count:rows.length,profiles:save===true?rows:undefined};
 }
-module.exports=new Proxy({configure},{get:(target,key)=>target[key]??current[key]});
+module.exports=new Proxy({configure,sameTunnel},{get:(target,key)=>target[key]??current[key]});
