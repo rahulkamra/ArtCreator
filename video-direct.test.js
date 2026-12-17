@@ -31,3 +31,24 @@ test('Direct video '+mode, async t=>{
  }else{await assert.rejects(send());assert.equal(submitted,0);if(mode!=='price change')assert.equal(uploads,0)}
 })
 }
+test("Animation window checks price and refreshes the same view after confirmation",async()=>{
+ const button={style:{}},message={},panel={isConnected:true,querySelector:s=>s==="button"?button:message}
+ const calls=[],ctx={window:{confirm:()=>true},post:async(_,s)=>{
+  const {action}=JSON.parse(s);calls.push(action)
+  return JSON.stringify({credits:4,image:"draft/ref-1.png",prompt:"Swing",token:"once"})
+ }}
+ require("node:vm").runInNewContext(fs.readFileSync("public/video.js","utf8"),ctx)
+ await ctx.videoActions("draft",{params:{prompt:"Swing"},references:[{file:"ref-1.png"}]},[],{panel,active:()=>true,autoQuote:true,refresh:()=>calls.push("inline")})
+ assert.deepEqual(calls,["quote"])
+ assert.match(button.textContent,/4 credits/)
+ await button.onclick({isTrusted:true})
+ assert.deepEqual(calls,["quote","submit","inline"])
+})
+test("A running animation hides pricing while polling",async()=>{
+ const button={style:{}},message={},panel={isConnected:true,querySelector:s=>s==="button"?button:message}
+ const ctx={post:async()=>JSON.stringify({status:"Running"}),setTimeout(){}}
+ require("node:vm").runInNewContext(fs.readFileSync("public/video.js","utf8"),ctx)
+ await ctx.videoActions("draft",{},[{job:"job"}],{panel,active:()=>true})
+ assert.equal(button.style.display,"none")
+ assert.match(message.textContent,/generating/)
+})

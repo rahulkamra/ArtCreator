@@ -120,7 +120,15 @@ async function fillUnitAnimations(){
     const records=(await rigRecords(game)).filter(r=>!r.trashed&&animationOwner(game,r)===unit)
     if(!box.isConnected)return
     box.replaceChildren()
-    if(!records.length){box.textContent="Choose a motion to create the first animation.";return}
+    const matches=await post("generation-history","{}").then(s=>JSON.parse(s).filter(r=>r.video&&r.entityId===unit.id)).catch(()=>[])
+    if(!box.isConnected||getParent()!==unit)return
+    for(const m of matches){
+      const card=document.createElement("button")
+      card.textContent="Video · "+m.status+" · "+historyDate(m.time)
+      card.onclick=()=>showUnitVideo(m.dir)
+      box.append(card)
+    }
+    if(!records.length&&!matches.length){box.textContent="Choose a motion to create the first animation.";return}
     for(const r of records)box.append(animationCard(game,r,true))
   }catch(e){box.textContent=e.message}
 }

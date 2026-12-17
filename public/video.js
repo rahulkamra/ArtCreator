@@ -3,6 +3,7 @@ function videoDraftPrompt(name,motion,notes=""){
     "Preserve the original proportions, colors, outlines, costume, equipment and facing. Fixed camera, entire character visible with generous margins. Keep the same background. No cuts, trails, effects, text, added characters or redesign."].filter(Boolean).join("\n");
 }
 function prepareVideo(draft={}){
+  if(draft.videoDir)return showUnitVideo(draft.videoDir);
   const item=getParent();
   const state={motion:"",notes:"",...draft};
   modal("Video first · "+item.name,`
@@ -18,8 +19,8 @@ function prepareVideo(draft={}){
     <label for="videoNotes">Your changes (optional)</label><textarea rows="2" id="videoNotes" placeholder="Hold the last pose longer…"></textarea>
     <button id="composeVideo">Build prompt</button>
     <div id="videoReview" hidden><label for="videoBrief">Final editable prompt</label><textarea rows="7" id="videoBrief"></textarea>
-    <p>Check the price in History before confirming one video. Saving a draft costs nothing.</p>
-    <button type="button" class="primary" id="saveVideoDraft">Save and review price</button></div>`);
+    <p>Check the price here before confirming one video. Saving a draft costs nothing.</p>
+    <button type="button" class="primary" id="saveVideoDraft">Save and check price</button></div>`);
   const el=id=>dlg.querySelector("#"+id), motion=el("videoMotion"),notes=el("videoNotes"),status=el("videoStatus"),
     brief=el("videoBrief"),review=el("videoReview"),saveBtn=el("saveVideoDraft");
   motion.value=state.motion;notes.value=state.notes;
@@ -67,7 +68,7 @@ function prepareVideo(draft={}){
     saveBtn.disabled=true;
     try{
       const {dir}=JSON.parse(await post("video-draft",JSON.stringify({id:item.id,prompt:brief.value,motion:motion.value,notes:notes.value,clip:state.clip})));
-      if(saveBtn.isConnected&&dlg.open){dlg.close();openGenerations(dir)}
+      if(saveBtn.isConnected&&dlg.open){showUnitVideo(dir,true);if($("#unitAnimations"))fillUnitAnimations()}
     }catch(e){saveBtn.disabled=false;status.textContent=e.message}
   };
 }
@@ -82,13 +83,15 @@ function videoTimeline(events){
 }
 
 
-function videoActions(dir,prompt,events){
-  const panel=$("#videoActions")
+function videoActions(dir,prompt,events,view={}){
+  const panel=view.panel||$("#videoActions")
   if(!panel)return
   const button=panel.querySelector("button"),message=panel.querySelector("p")
   const request=async(action,data={})=>JSON.parse(await post("video-direct",JSON.stringify({dir,action,...data})))
-  const active=()=>panel.isConnected&&generationSelected===dir
+  const refresh=view.refresh||(()=>openGenerations(dir))
+  const active=()=>panel.isConnected&&(view.active?view.active():generationSelected===dir)
   function ready(label,fn){
+    button.style.display=""
     button.textContent=label
     button.disabled=false
     button.onclick=async event=>{
@@ -96,23 +99,24 @@ function videoActions(dir,prompt,events){
       button.disabled=true
       try{await fn()}catch(e){
         message.textContent=e.message
-        ready("Refresh status",()=>openGenerations(dir))
+        ready("Refresh status",()=>refresh())
       }
     }
   }
   async function poll(){
     if(!active())return
+    button.style.display="none"
     try{
       const r=await request("status")
       if(!active())return
-      if(r.status!=="Running")return openGenerations(dir)
+      if(r.status!=="Running")return refresh()
       message.textContent="Higgsfield is generating your video. You can leave and return here."
       setTimeout(poll,10000)
-    }catch(e){message.textContent=e.message;ready("Check again",poll)}
+    }catch(e){if(e.message.includes("already in progress")){setTimeout(poll,5000);return}message.textContent=e.message;ready("Check again",poll)}
   }
   if(events.length){
-    if(events.at(-1).job)poll()
-    else{message.textContent="Waiting for submission confirmation. Check Higgsfield before retrying.";ready("Refresh status",()=>openGenerations(dir))}
+    if(events.at(-1).job){button.style.display="none";message.textContent="Checking video progress…";return poll()}
+    else{message.textContent="Waiting for submission confirmation. Check Higgsfield before retrying.";ready("Refresh status",()=>refresh())}
     return
   }
   async function quote(){
@@ -128,8 +132,37 @@ function videoActions(dir,prompt,events){
       }
       message.textContent="Uploading the starting frame and checking the final price…"
       await request("submit",{token:q.token,confirmed:true})
-      if(active())openGenerations(dir)
+      if(active())refresh()
     })
   }
   ready("Check price",quote)
+  if(view.autoQuote){
+    button.disabled=true
+    return quote().catch(e=>{message.textContent=e.message;button.disabled=false})
+  }
+}
+
+async function showUnitVideo(dir,autoQuote=false){
+  const unit=getParent()
+  modal("Video · "+unit.name,'<div id="unitVideo">Loading video…</div>')
+  const host=dlg.querySelector("#unitVideo")
+  if(typeof rememberVideo==="function")rememberVideo({videoDir:dir})
+  if(typeof routeDialog==="function")routeDialog("video")
+  const active=()=>host.isConnected&&dlg.open&&getParent()===unit
+  try{
+    const {prompt,events}=JSON.parse(await post("generation-history",JSON.stringify({dir})))
+    if(!active())return
+    if(prompt.entityId!==unit.id||prompt.kind!=="Higgsfield video")throw Error("This video belongs to another character.")
+    const last=events.at(-1)
+    if(last&&$("#unitAnimations"))fillUnitAnimations()
+    host.innerHTML='<div class="row"><img width="104" alt="Starting frame" src="'+esc(dir+"/"+prompt.references[0].file)+'"><div><b>Happy Wan · 480p · 4 seconds · Silent</b><p>'+esc(last?.status||"Draft")+'</p></div></div>'+
+      (last?.video?'<video style="width:100%;max-height:45vh" controls loop src="'+esc(last.video)+'"></video>':'')+
+      (last?.error?'<p>'+esc(last.error)+'</p>':'')+
+      '<p style="white-space:pre-wrap;max-height:28vh;overflow:auto">'+esc(prompt.params.prompt)+'</p>'+
+      (!last||last.status==="Running"?'<section><p>Check the price before generating.</p><button class="primary" disabled>Check price</button></section>':'')+
+      '<button type="button" id="editUnitVideo">Edit as new draft</button>'
+    host.querySelector("#editUnitVideo").onclick=()=>prepareVideo({motion:prompt.description||prompt.params.prompt,notes:prompt.notes||"",final:prompt.params.prompt})
+    const panel=host.querySelector("section")
+    if(panel)await videoActions(dir,prompt,events,{panel,autoQuote,active,refresh:()=>showUnitVideo(dir)})
+  }catch(e){if(active())host.textContent=e.message}
 }
