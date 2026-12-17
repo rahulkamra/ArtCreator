@@ -28,7 +28,7 @@ function mixCamera(f) {
     yaw,
     elevation,
     text:
-      "Orthographic camera, " +
+      (yaw===45 ? "Three-quarter southeast (toward viewer and screen right), " : "Camera, ") +
       facing +
       ", " +
       tilt +

@@ -192,9 +192,15 @@ function sliderGuide(targets) {
             " exterior stroke, about " +
             (target * 0.045).toFixed(2) +
             "% of each figure's height. " +
-            (target < 65
-              ? "Avoid heavy borders, even if references use them."
-              : "");
+            "Measure across the full outer line, perpendicular to the silhouette. At 400 px figure height aim for " +
+            (target * 0.18).toFixed(1) +
+            " px along exposed edges. Scale proportionally. Do not count interior seams or shadows.";
+    if (trait === "taper" && target <= 30)
+      text += ". Carry the stroke width through to a blunt cap on open seams and hair lines. Avoid needle-like flicks.";
+    if (trait === "sharpness" && target <= 35)
+      text += ". Round silhouette corners through a visible arc, especially at folds, clumps and panel ends. Preserve functional cutting edges.";
+    if (trait === "geometry" && target <= 45)
+      text += ". Build major masses from flowing convex curves. Bow long sides and wrap bands around the underlying volume. Avoid straight-sided trapezoids, polygonal facets and boxy joints. Keep rigid tools functional.";
     if (trait === "regularity") {
       text =
         (target >= 80
