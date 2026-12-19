@@ -86,24 +86,11 @@ function foreground(source,next,force=false){
  slider.oninput=update;update()
  aiModal.append(slider,apply,btn('Keep background',()=>{aiModal.close();next(source)}),btn('Cancel',aiClose))
 }
-function repairMatte(){
- foreground(ref,async source=>{
- if(source===ref)return
- const name=(window.projectName||kind)+' · Cutout'
- if(typeof persist==='function'&&!await persist())return
- ref=source;artImported=true
- bones=bones.map(({name,parent,x,y,X,Y})=>({name,parent,x,y,X,Y,angle:0,soft:0,visible:true,img:surface()}))
- kind='custom';sel=0;clip={name:'Setup',duration:1,power:1,offsets:{},keys:{},frames:60,blank:true};clips=[clip]
- historyLog=['Cleaned background · original saved separately'];split();unlockedStage=1
- if(typeof enter==='function')enter(name,crypto.randomUUID())
- go(1)
- if(typeof persist==='function')await persist()
- })
-}
+function repairMatte(){return prepareArt(ref)}
 
 
 let step=3,side=0,playing=false,t=0,showBones=true,mesh=false,list=false,solo=false,mask=true,drag=null,redo=[],undo=[],timer,dirty=true
-const stages=['Reference','Split','Fill','Spine','Animation'],tips=['Choose a sample or import a transparent character. Drag the gold handles to fit the template.','Check the color masks. Paint over the character to assign pixels to the selected layer.','Isolate a layer and paint behind its visible pixels to cover gaps.','Drag gold joints to adjust the skeleton. Rotate a part to test the bind.','Play a loop, refine its motion and inspect each layer in the preview.']
+const stages=['Reference','Parts','Overlaps','Spine','Poses & motion'],tips=['Redraw complete parts from the approved character.','Inspect each regenerated part.','Check overlaps and hidden surfaces.','Drag joints to fit the skeleton.','Approve the static poses before generating motion.']
 const btn=(name,cb,active=false)=>{let e=document.createElement('button');e.textContent=name;e.classList.toggle('active',active);e.onclick=cb;return e}
 function tell(s){$('toast').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('toast').textContent='',3400)}
 function log(s){historyLog.unshift(s);dirty=true}
@@ -123,32 +110,33 @@ function workflowStatus(){
  const n=unlockedStage,one=bones.length===1,active=job&&job.id===projectIdentity()
  label.textContent='Step '+(n+1)+' of 5 · '+stages[n]
  count.textContent=n+' stages confirmed'+(step!==n?' · Viewing '+stages[step]:'')
- status.textContent=n===4?'Ready to animate':'Waiting for you'
+ status.textContent=n===4?(posesReady()?'Ready to animate':'Review rig poses'):'Waiting for you'
  detail.textContent=[
- one?'Select Split & fill to process this image automatically.':'Fit the gold handles to the reference, then confirm to create the split.',
- one?'Only one layer. Return to Reference for separate body parts, or confirm to continue.':'Check the layer masks, then confirm the split to unlock Fill.',
- 'Check hidden areas and apply any fills, then confirm to unlock Spine.',
- 'Test joint movement, then confirm the rig to unlock Animation.',
+ 'Select Redraw parts to generate complete artwork from the reference.',
+ one?'Only one layer. Return to Reference for separate body parts, or confirm to continue.':'Inspect each layer and verify the drawing order.',
+ 'Check the redrawn parts and overlaps before binding.',
+ 'Test joint movement, then review static poses.',
  'Edit a clip or generate a new animation. No generation running.'
  ][n]
  if(step===1||step===2){
  label.textContent='Step '+(step+1)+' of 5 · '+stages[step]
  count.textContent='Unlocked through '+stages[n]
  status.textContent=paintingLayer?'Editing · '+bones[sel].name:'Inspect only · idle'
- detail.textContent=step===1?'Review layer boundaries with Masks or Solo. Enable Edit masks to paint.':'Review hidden areas. Apply a fill or explicitly skip this step.'
+ detail.textContent=step===1?'Review individual layers with Solo.':'Review hidden areas. Apply a fill or explicitly skip this step.'
  if(matteInfo(ref).opaque){status.textContent='Opaque background';detail.textContent='The background is included in the layers. Clean it in a new copy before continuing.'}
  }
- if(artworkOnly()&&step===0){status.textContent="Ready to split";detail.textContent="Choose Split & fill · ImageGen to prepare the artwork."}
+ if(artworkOnly()&&step===0){status.textContent="Ready to redraw";detail.textContent="Choose Redraw parts · ImageGen to prepare the artwork."}
  if(artworkOnly()&&step>=2){
  status.textContent=step===2?'Artwork ready':'Waiting for you'
  detail.textContent=step===2?bones.length+' layers · '+bones.filter(b=>b.added).length+' extended behind overlaps. No rig yet.':'Generate the skeleton from the finished artwork.'
  }
+ if(n===4&&!posesReady())detail.textContent='Inspect and approve each pose before animation.'
  progress.append(label,count);info.append(status,detail);bar.replaceChildren(progress,info)
  if(active){
  status.textContent=job.error?'Stopped':job.stage===6?'Review ready':'Astra working'
  detail.textContent=job.error||steps[job.stage]
  bar.append(btn('View job',expand))
- }else if((step===1||step===2)&&matteInfo(ref).opaque)bar.append(btn('Clean background in copy',repairMatte))
+ }else if((step===1||step===2)&&matteInfo(ref).opaque)bar.append(btn('Redraw from reference',repairMatte))
  else if(step!==n||side!==0)bar.append(btn('Return to '+stages[n],()=>go(n)))
 }
 function completeStage(){
@@ -156,6 +144,18 @@ function completeStage(){
  if(step===unlockedStage&&step<4)unlockedStage++
  go(step+1)
 }
+// Pose approval start
+function isRigPose(c){
+ return (c.poseStudy||c.blank&&c.name!=='Setup')&&!c.description&&Object.values(c.keys||{}).every(rows=>rows.every(k=>k[0]===0))
+}
+function poseStamp(c){
+ return JSON.stringify([order,bones.map(b=>[b.name,b.parent,b.x,b.y,b.X,b.Y,b.angle,b.soft,b.visible,b.manual,b.weights]),c.name,c.keys,c.visibility,c.offsets,c.power,c.orderFrames])
+}
+function posesReady(){
+ const studies=clips.filter(isRigPose)
+ return !clips.some(c=>c.poseStudy&&!isRigPose(c))&&studies.length>0&&studies.every(c=>c.approval===poseStamp(c))
+}
+// Pose approval end
 function confirmRig(){log('Confirmed skeleton');completeStage()}
 const hiddenPreview=new Set()
 let fillView='After'
@@ -222,9 +222,9 @@ function ui(){document.body.classList.toggle("animating",step===4);buildSheet();
  }
  if(step===1||step===2){
  $('hint').textContent=paintingLayer?'Brush active · Drag to edit the selected layer.':'Preview only · Dragging will not change the artwork.'
- tools.append(btn(paintingLayer?'Done editing':step===1?'Edit masks':'Paint fill',()=>{paintingLayer=!paintingLayer;eraseMode=false;hiddenPreview.clear();fillView='After';ui()},paintingLayer))
+ if(step===2)tools.append(btn(paintingLayer?'Done editing':step===1?'Edit masks':'Paint fill',()=>{paintingLayer=!paintingLayer;eraseMode=false;hiddenPreview.clear();fillView='After';ui()},paintingLayer))
  }
- if(step===1)tools.append(btn('Masks',()=>{mask=!mask;ui()},mask))
+
  if(!artworkOnly()&&step!==1&&step!==2)tools.append(btn('Bones',()=>{showBones=!showBones;ui()},showBones))
  if(!artworkOnly()&&step>=3)tools.append(btn('Mesh',()=>{mesh=!mesh;editMode="";ui()},mesh))
  if(!artworkOnly())toolBar(tools);let full=btn('⛶',()=>document.fullscreenElement?document.exitFullscreen():$('stage').requestFullscreen());full.style.marginLeft='auto';tools.append(full)
@@ -262,7 +262,7 @@ function ui(){document.body.classList.toggle("animating",step===4);buildSheet();
  const details=add('details','')
  const summary=document.createElement('summary')
  summary.textContent='How ImageGen fills hidden areas'
- details.append(summary,'ImageGen redraws a sheet of cutouts using the original picture for context. Only additions behind opaque front layers are kept. Highlight fill shows the overlap in mint. Visibility changes here are preview only.')
+ details.append(summary,'ImageGen redraws each whole part including hidden areas. Inspect the stacking before binding. Visibility changes here are preview only.')
  if(!solo&&hiddenPreview.size)add('small','Hidden · '+[...hiddenPreview].map(i=>bones[i].name).join(', '))
  const gallery=add('div','')
  gallery.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px'
@@ -281,7 +281,7 @@ function ui(){document.body.classList.toggle("animating",step===4);buildSheet();
  caption.textContent=hidden?'Hidden':part.added?'+'+part.added.toLocaleString()+' px':'Original'
  tile.append(part.name,caption);gallery.append(tile)
  })
- if(!paintingLayer){action('Fill all layers again · ImageGen',()=>prepareArt(ref,true));return}
+ if(!paintingLayer){action('Redraw all parts again · ImageGen',()=>prepareArt(ref,true));return}
  }
  if(side===2){add('h2','Project log');historyLog.forEach(s=>add('div',s,'card'));return}
  if(side===1){
@@ -300,28 +300,13 @@ function ui(){document.body.classList.toggle("animating",step===4);buildSheet();
  }
  if(step===0){
  if(kind==='tomato'){add('h2','Original illustration');add('p','Hand-fitted layer masks and completed contours.');action('Review split →',()=>go(1),true);return}add('div',kind==='custom'?'Custom · '+bones.length+' layer(s)':kind==='person'?'Humanoid · paired arms and legs':kind==='cat'?'Non-humanoid · four legs and tail':'Non-humanoid · flexible chain','card')
- action('Split & fill · ImageGen',()=>prepareArt(ref),true)
- add('p','Creates and fills all artwork layers. Generate the skeleton later in Spine.')
- if(kind==='custom'&&bones.length===1)for(const [type,label] of [['person','Humanoid'],['cat','Four legs'],['snake','Flexible chain']]){
-   action('Fit template · '+label,()=>{
-     const source=ref
-     makeRig(type);ref=source;artImported=true;undo=[];redo=[];unlockedStage=0
-     split();go(0)
-   })
- }
- if(artworkOnly()||kind==='custom'&&bones.length===1)return
- add('p','Manual split uses the current bones. With one bone the entire image stays together.')
-
- if(unlockedStage===0){
- action('Manual split by current bones →',()=>foreground(ref,source=>{ref=source;split();completeStage()}),true)
- return
- }
- action('Split by fitted bones →',()=>{if(confirm('Replace all layers with a new split from the reference?')){split();unlockedStage=1;go(1)}},true)
- action('Keep existing layers →',()=>go(1))
+ action('Redraw parts · ImageGen',()=>prepareArt(ref),true)
+ add('p','Draw complete pieces back to front, then inspect the assembled rig.')
+ if(unlockedStage>=2)action('Keep existing layers →',()=>go(2))
  }else if(step<=2){
- if(step===1)action('Split & fill · ImageGen',()=>prepareArt(ref),true)
- add('h2',step===1?'Refine the split':'Complete hidden areas');picker()
- add('p',step===1?'Use Solo to check this part. Edit masks enables reassignment of original pixels.':'Use Paint fill or generate a layer. Continuing alone does not generate a fill.')
+ if(step===1)action('Redraw parts · ImageGen',()=>prepareArt(ref),true)
+ add('h2',step===1?'Review the parts':'Complete hidden areas');picker()
+ add('p',step===1?'Use Solo to check this part.':'Use Paint fill or generate a layer. Continuing alone does not generate a fill.')
  if(paintingLayer)range('Brush radius',brush,2,60,1,v=>brush=v)
  if(step===2){
  aiPanel('fill',action)
@@ -346,10 +331,35 @@ function ui(){document.body.classList.toggle("animating",step===4);buildSheet();
  add('p','Softness blends the selected part with its parent near the pivot. Move joints in the rest pose.')
  action('Reset rotations',()=>{snapshot();bones.forEach(b=>b.angle=0);ui()})
  action('Add child bone',()=>{snapshot();let id=bones.length;bones.push({name:'Extra '+id,parent:sel,x:b.X,y:b.Y,X:b.X+40,Y:b.Y-35,angle:0,soft:0,img:surface(),box:null,visible:true});order.push(id);select(id);tell('Use Split to assign pixels to the new bone.')})
- action('Confirm rig & animate →',confirmRig,true)
+ action('Review rig poses →',confirmRig,true)
  if(step===unlockedStage)panel.prepend(panel.lastChild)
  }else{
- aiPanel('motion',action);action('Review current animation',reviewCurrent)
+ add('h2','Rig poses')
+ for(const c of clips.filter(isRigPose))action((c.approval===poseStamp(c)?'✓ ':'')+c.name,()=>{clip=c;playing=false;t=0;ui()},c===clip)
+ action('Save current frame as pose',async()=>{
+   const name=globalThis.prompt('Pose name','Attack')?.trim()
+   if(!name)return
+   const c=structuredClone(clip)
+   const frame=t*(clip.frames||60)
+   c.keys={}
+   for(let i=0;i<bones.length;i++){
+     const {x,y,a}=local(i,t,clip)
+     c.keys[i]=[[0,x,y,a-bones[i].angle]]
+   }
+   c.visibility=Object.fromEntries(bones.flatMap((_,i)=>shownAt(clip,i,frame)?[]:[[i,[0,0]]]))
+   c.orderFrames={0:clip.orderFrames?.[Math.round(frame)]||[...order]}
+   delete c.approval;delete c.description
+   Object.assign(c,{name,poseStudy:true,blank:true,power:1,offsets:{},curves:{}})
+   clips.push(c);clip=c;playing=false;t=0;ui();if(typeof persist==='function')await persist()
+ })
+ if(isRigPose(clip))action(clip.approval===poseStamp(clip)?'Reopen pose':'Approve '+clip.name+' pose',async()=>{
+   if(clip.approval===poseStamp(clip))delete clip.approval
+   else clip.approval=poseStamp(clip)
+   playing=false;ui();if(typeof persist==='function')await persist()
+ },true)
+ if(posesReady()){aiPanel('motion',action);action('Review current animation',reviewCurrent)}
+ else add('p',clips.some(isRigPose)?'Approve each still on the rig before generating motion.':'Position the rig and save the current frame as a pose for review.')
+
  if(requestsBurst(clip.description||'')&&!clip.burst)action('Create burst version',repairBurst,true)
  if(clip.burst){
  add('div','Tomato burst · frame '+clip.burst.frame+' · baked effect after this point','card')
@@ -406,15 +416,6 @@ function extendJoint(b){
  g.putImageData(im,x,y);bounds(b);if(added)b.filled=true;log('Extended '+b.name+' near pivot');tell(added+' edge pixels added');ui()
 }
 
-function split(){
- undo=[];redo=[];let src=ref.getContext('2d').getImageData(0,0,W,H),buf=bones.map(()=>new ImageData(W,H))
- for(let k=0;k<W*H;k++)if(src.data[k*4+3]){
- let x=k%W,y=Math.floor(k/W),min=Infinity,id=0
- bones.forEach((b,i)=>{let a=b.X-b.x,d=b.Y-b.y,q=Math.max(0,Math.min(1,((x-b.x)*a+(y-b.y)*d)/(a*a+d*d||1))),v=(x-b.x-q*a)**2+(y-b.y-q*d)**2;if(v<min){min=v;id=i}})
- buf[id].data.set(src.data.subarray(k*4,k*4+4),k*4)
- }
- bones.forEach((b,i)=>{resetTopology(b);delete b.original;b.img.getContext('2d').putImageData(buf[i],0,0);b.visible=true;b.angle=0;bounds(b)});log('Split image by distance to bones')
-}
 function draw(clean=false){
  ctx.clearRect(0,0,W,H)
  let m=artworkOnly()?[]:step<3?bones.map(b=>({x:b.x,y:b.y,c:1,s:0,a:0})):pose(t,step===4?clip:null)

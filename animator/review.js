@@ -162,6 +162,7 @@ async function reviewDraft(j){
  clearTimeout(hideTimer);if(!jobBox.hidden)hideTimer=setTimeout(minimize,5500)
 }
 async function startJob(options,existing,saved){
+ if(!saved&&!posesReady())return tell('Review and approve the static rig poses first.')
  if(job){expand();return}
  let {seconds,frames,once,description}=options
  let j=job={id:projectIdentity(),stamp:rigStamp(),ref:ref.toDataURL(),name:window.projectName||kind,options,started:Date.now(),ctl:new AbortController(),existing}
@@ -177,7 +178,7 @@ async function startJob(options,existing,saved){
  }
  if(existing){j.draft=structuredClone(existing);return await reviewDraft(j)}
  let rig=bones.map(({name,parent,x,y,X,Y,angle,box},id)=>({id,name,parent,x,y,X,Y,angle,box}))
- let res=await jobRequest(j,'motion',{rig,duration:seconds,frames,loop:!once,prompt:options.revision?description+'\nReviewer corrections: '+options.revision:description,reference:j.ref})
+ let res=await jobRequest(j,'motion',{rig,approvedPoses:clips.filter(isRigPose).map(c=>({name:c.name,keys:c.keys,visibility:c.visibility})),duration:seconds,frames,loop:!once,prompt:options.revision?description+'\nReviewer corrections: '+options.revision:description,reference:j.ref})
  if(job!==j)return
  let m=res.motion,keys={},curves={}
  for(let track of m.tracks){keys[track.bone]=track.keys.map(k=>[k.frame,k.x,k.y,k.rotation]);curves[track.bone]=track.curve}

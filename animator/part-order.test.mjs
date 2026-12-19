@@ -18,22 +18,21 @@ const run=(route,data=body)=>generate(route,data,async r=>({model:r.model,image:
 test('labeler sorts shuffled mask ids behind the coat',async()=>{
   assert.deepEqual((await run('labels')).layers,layers)
 })
-test('part creator teaches garment depth during both split and label',async()=>{
-  for(const route of ['parts','labels']){
-    await generate(route,body,async r=>{
-      assert.match(r.instructions,/boots.*behind.*coat/i)
-      return {model:r.model,image:png,text:JSON.stringify({layers})}
-    })
-  }
+test('retired mask and fill endpoints cannot send a request',async()=>{
+ for(const route of ['parts','complete'])await assert.rejects(run(route),/Use redraw/)
 })
-test('fill knows sheet cells independently of back-to-front order',async()=>{
-  await generate('complete',{...body,layers},async r=>{
-    assert.match(r.instructions,/cell 2.*Boot.*behind.*cell 1.*Coat/i)
-    return {model:r.model,image:png}
-  })
-})
-test('inverted cover order stops before sending artwork',async()=>{
-  await assert.rejects(run('complete',{...body,layers:[...layers].reverse()}),/depth/i)
+test('still-only plans receive the reference once and generate rear pieces first',async()=>{
+ const plan={parts:[{name:'Coat',parent:-1,depth:1},{name:'Boot',parent:0,depth:0}]}
+ await assert.rejects(redraw({reference:png},async r=>{
+   assert.deepEqual(r.images,[png])
+   if(r.name==='motion_parts'){
+     assert.match(r.instructions,/boots.*behind.*coat/i)
+     assert.doesNotMatch(r.instructions,/Image 2/)
+     return {text:JSON.stringify(plan)}
+   }
+   assert.match(r.instructions,/row-major order.*1,"Boot".*2,"Coat"/)
+   throw Error('checked')
+ },null,()=>{}),/checked/)
 })
 test('boot extends under coat at original scale, never into an unrelated foreground prop',async()=>{
   const browser=await chromium.launch({channel:'chrome'})

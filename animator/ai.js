@@ -17,7 +17,7 @@ async function connectCodex(){
 connectCodex()
 function aiPanel(mode,action){
  if(mode==='fill'){
- action('Fill all layers · ImageGen',()=>prepareArt(ref,true),true)
+ action('Redraw all parts · ImageGen',()=>prepareArt(ref,true),true)
  }else action('✦ Generate with GPT-6.3 Astra',()=>aiForm(),true)
 }
 function aiOpen(){
@@ -70,66 +70,6 @@ function visiblePixels(i){
  let a=surface(),g=a.getContext('2d');g.drawImage(bones[i].img,0,0);g.globalCompositeOperation='destination-out'
  for(let j of order.slice(order.indexOf(i)+1))if(bones[j].visible)g.drawImage(bones[j].img,0,0)
  return a
-}
-function separateArtwork(source,maskImage){
- const map=surface(),g=map.getContext('2d',{willReadFrequently:true})
- g.drawImage(maskImage,0,0,W,H)
- const rgba=c=>c.getContext('2d').getImageData(0,0,W,H).data
- const src=rgba(source),raw=rgba(map),bins=new Map()
- let x0=W,y0=H,x1=0,y1=0
- for(let k=0;k<W*H;k++){
- const j=k*4,r=raw[j],v=raw[j+1],b=raw[j+2]
- if(Math.max(r,v,b)<85||raw[j+3]<150)continue
- const x=k%W,y=k/W|0
- x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y)
- const key=(r>>4)*256+(v>>4)*16+(b>>4)
- if(!bins.has(key))bins.set(key,{rgb:[r,v,b],count:0})
- bins.get(key).count++
- }
- const palette=[]
- for(const {rgb,count} of [...bins.values()].sort((a,b)=>b.count-a.count)){
- if(count<Math.max(90,matteInfo(source).count*.001))break
- if(!palette.some(c=>Math.hypot(...rgb.map((v,i)=>v-c[i]))<68))palette.push(rgb)
- }
- if(palette.length<2||palette.length>28)throw Error('ImageGen did not return distinct part colors. Try Split again.')
- let box={img:source};bounds(box)
- const {x,y,w,h}=box.box
- g.clearRect(0,0,W,H);g.imageSmoothingEnabled=false
- g.drawImage(maskImage,x0*maskImage.width/W,y0*maskImage.height/H,(x1-x0+1)*maskImage.width/W,(y1-y0+1)*maskImage.height/H,x,y,w,h)
- const mask=rgba(map),ids=new Uint8Array(W*H),queue=new Int32Array(W*H)
- let n=0
- for(let i=0;i<ids.length;i++){
- let k=4*i
- if(!src[k+3])continue
- let best=95**2
- for(let j=0;j<palette.length;j++){
- const c=palette[j],d=(mask[k]-c[0])**2+(mask[k+1]-c[1])**2+(mask[k+2]-c[2])**2
- if(d<best){ids[i]=j+1;best=d}
- }
- if(ids[i])queue[n++]=i
- }
- if(n<matteInfo(source).count*.75)throw Error('Mask does not align with this reference. Check the background and retry.')
- // Mixed edge colors sometimes masquerade as a completely unrelated part.
- // Start propagation only at pixels supported by a solid neighborhood.
- const seeds=ids.slice()
- n=0
- for(let i=0;i<ids.length;i++)if(seeds[i]){
- const id=seeds[i]
- if(seeds[i-1]===id&&seeds[i+1]===id&&seeds[i-W]===id&&seeds[i+W]===id)queue[n++]=i
- else ids[i]=0
- }
- if(!n)throw Error('No solid mask regions detected')
- // Extend confident color labels through unclassified edge pixels only.
- for(let q=0;q<n;q++){
- let k=queue[q]
- for(const j of [k-1,k+1,k-W,k+W])if(j>=0&&j<ids.length&&!ids[j]&&Math.abs(j%W-k%W)<=1){ids[j]=ids[k];queue[n++]=j}
- }
- const data=palette.map(()=>new ImageData(W,H))
- for(let i=0;i<ids.length;i++)if(src[i*4+3])data[ids[i]-1].data.set(src.subarray(i*4,i*4+4),i*4)
- return data.map((d,i)=>{
- const part={img:surface(),rgb:palette[i]}
- part.img.getContext('2d').putImageData(d,0,0);bounds(part);return part
- }).filter(p=>p.box)
 }
 function partSheet(parts){
  const grid=Math.ceil(Math.sqrt(parts.length)),size=320,c=surface(size*grid,size*grid),g=c.getContext('2d')
@@ -243,44 +183,30 @@ async function artTask(title,steps,work,retry){
    clearInterval(timer);pill.remove();main.inert=false;artProgress=null
  }
 }
-function prepareArt(input,fillOnly=false,resume=null){
- const info=matteInfo(input)
- if(!resume&&!fillOnly&&info.opaque&&!info.uniform)return foreground(input,source=>prepareArt(source,false,{source}))
- const source=resume?.source||(!fillOnly&&info.opaque?stripBorder(input,36):input)
- const state=resume||{source}
- return artTask('Preparing artwork',['Split · ImageGen masks','Name and order artwork','Fill · ImageGen hidden areas','Assemble and save'],async stage=>{
- const reference=source.toDataURL()
- if(!state.parts){
- if(fillOnly){
- state.parts=order.map((id,i)=>{
- const part={name:bones[id].name,img:visiblePixels(id),rgb:bones[id].rgb||[30+(i*77)%219,50+(i*101)%199,60+(i*49)%195]}
- bounds(part);return part
- }).filter(b=>b.box)
- state.layers=state.parts.map((p,id)=>({id,name:p.name}))
- }else{
- const answer=await askAI('parts',{reference,prompt:''})
- stage(0);state.parts=separateArtwork(source,await loadImage(answer.image))
+function prepareArt(input){
+ const id=crypto.randomUUID()
+ return artTask('Redrawing complete parts',['Plan back to front','Draw full parts','Fit to artwork','Check overlaps'],async stage=>{
+ const payload={reference:input.toDataURL(),prompt:'Redraw complete independent parts, matching the approved artwork.'}
+ let result
+ for(let action='start';;action='poll'){
+   const state=await askAI('job',{id,route:'redraw',action,payload:action==='start'?payload:undefined})
+   stage(Math.max(0,Math.min(3,(state.stage||1)-1)))
+   if(state.result){result=state.result;break}
+   if(state.status!=='Running')throw Error(state.error||state.status)
+   await new Promise(resolve=>setTimeout(resolve,1500))
  }
- }
- stage(1)
- const parts=state.parts
- if(parts.length<2||parts.length>25)throw Error('Expected 2–25 visible layers. Run Split & fill from Reference.')
- if(!state.layers)state.layers=(await askAI('labels',{reference,prompt:'',...partLabels(parts)})).layers
- stage(2)
- const sheet=partSheet(parts)
- const image=await loadImage((await askAI('complete',{reference,prompt:'',...sheet,layers:state.layers})).image)
+ const layers=await Promise.all(result.bones.map(async b=>{
+   const img=surface()
+   img.getContext('2d').drawImage(await loadImage(b.img),0,0)
+   const layer={...b,img,unbound:true}
+   bounds(layer);return layer
+ }))
  stage(3)
- const result=completeArtwork(parts,sheet,image,state.layers)
- const name=(window.projectName||kind)+' · Artwork'
- if(typeof persist==='function'&&!await persist())throw Error('Could not save original')
- stage(3)
- ref=source;kind='custom';artImported=true;bones=result;order=result.map((_,i)=>i);sel=0;undo=[];redo=[]
+ bones=layers;order=result.order;sel=0;undo=[];redo=[];kind='custom';artImported=true
  clip={name:'Setup',duration:1,power:1,offsets:{},keys:{},frames:60,blank:true};clips=[clip]
- unlockedStage=2
- historyLog=['ImageGen filled '+result.filter(b=>b.added).length+' of '+result.length+' layers',fillOnly?'Used existing cutouts':'ImageGen split the reference into '+result.length+' layers']
- go(2)
- if(typeof enter==='function'){enter(name,crypto.randomUUID());await persist()}
- },()=>prepareArt(input,fillOnly,state))
+ unlockedStage=2;log('Redrawn complete parts in back-to-front order');go(2)
+ if(typeof persist==='function'&&!await persist())throw Error('Could not save parts')
+ },()=>prepareArt(input))
 }
 function bindArtwork(){
  return artTask('Generate rig · Astra 6.3',['Fit joints to completed layers','Bind artwork'],async stage=>{

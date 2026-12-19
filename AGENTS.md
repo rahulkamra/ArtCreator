@@ -13,3 +13,5 @@ Use only the Higgsfield Codex plugin. Run node video-queue.js to list locally qu
 For each reported bug, reproduce it with a failing regression test before changing production code. Verify the test fails for the reported reason, implement the fix, rerun the test and relevant suite, and commit the test and lesson with the fix. Use synthetic fixtures. Keep personal data, artwork, logs and credentials out of Git.
 
 The owner may check prices and confirm one video in ArtCreator. An agent must ask the owner in chat for each individual video before submission. Never click through the owner confirmation or call video-direct submit on their behalf without that approval. Quotes alone authorize no uploads or spending. Never retry an uncertain submission automatically.
+
+For Animator artwork and rig work follow .agents/skills/rig-poses/SKILL.md. Regenerate complete parts back to front. Never cut the source with masks. Pose the actual rig and wait for owner approval before animation.

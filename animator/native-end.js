@@ -86,7 +86,7 @@ if(!bridge.preview&&bridge.record){
     if(!job)startJob(resumeOptions(bridge.motionGuide))
   }))
   restoreMotionJob()
-  if(!job&&bridge.launchOptions)startJob(bridge.launchOptions)
+
 }
 if(!bridge.preview&&bones.length===15&&bones[14].name==='Straight knight sword'&&bones[14].parent===13&&bones[13].x===272&&bones[14].x===265){
  if(!clips.some(c=>c.name==='Death')){
