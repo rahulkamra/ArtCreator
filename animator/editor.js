@@ -153,6 +153,11 @@ function poseInspector(add){
 function refreshFrame(){
  if(artworkOnly())return
  if(step<3)return
+ const bend=$('bowBend')
+ if(step===4&&clip.bow&&bend){
+  bend.value=16-local(clip.bow.upper,t,clip).a
+  bend.previousElementSibling.textContent='Bow bend · '+bend.value
+ }
  let z=currentTransform()
  for(let a of ['x','y','a']){
  let input=$('pose-'+a)

@@ -196,7 +196,7 @@ function drawFillPreview(){
  ctx.save();ctx.globalAlpha=.78;ctx.drawImage(overlay,0,0);ctx.restore()
  }
 }
-function go(n){if(!Number.isInteger(n)||n<0||n>unlockedStage)return;hiddenPreview.clear();fillView="After";drag=null;paintingLayer=false;if(n===1)mask=false;stopTest();testPose={};tool="Rotate";editMode="";eraseMode=false;step=n;side=0;showBones=n>=3||n===0;list=false;solo=false;mesh=false;playing=false;t=0;ui()}
+function go(n){if(!Number.isInteger(n)||n<0||n>unlockedStage)return;hiddenPreview.clear();fillView="After";drag=null;paintingLayer=false;if(n===1)mask=false;stopTest();testPose={};tool="Rotate";editMode="";eraseMode=false;step=n;side=0;showBones=n===4&&clip?.bow?false:n>=3||n===0;list=false;solo=false;mesh=false;playing=false;t=0;ui()}
 function start(type){unlockedStage=4;makeRig(type);bones.forEach(bounds);undo=[];redo=[];$('chooser').close();go(3)}
 function select(i){stopTest();editMode="";sel=i;ui()}
 function ui(){document.body.classList.toggle("animating",step===4);buildSheet();workflowStatus()
@@ -363,6 +363,21 @@ function ui(){document.body.classList.toggle("animating",step===4);buildSheet();
  action(clip.once?'Playback · once':'Playback · loop',()=>{clip.once=!clip.once;ui()})
  }else{
  add('h2',clip.name+(clip.once?' · Once':' · Loop'))
+ if(clip.bow){
+ const {upper,lower}=clip.bow
+ function keyBowBend(value){
+  pauseEditor()
+  const original=sel
+  try{
+   for(const [i,angle] of [[upper,16-value],[lower,-2*(16-value)]]){
+    sel=i;putTransform({...currentTransform(),a:angle})
+   }
+  }finally{sel=original}
+ }
+ range('Bow bend',16-local(upper,t,clip).a,0,21,1,keyBowBend)
+ panel.lastElementChild.querySelector('input').id='bowBend'
+ action('Inspect bow mesh',()=>{sel=lower;mesh=true;showBones=false;ui()})
+ }
  for(const pose of clip.poses||[])action(pose.name,()=>seekFrame(pose.frame))
  if(clip.model)add('p',clip.model+' · '+clip.description,'card')
  else if(!clip.blank)add('p','Existing sample clip. Use Generate for a new Astra animation.')
@@ -526,6 +541,14 @@ function pack(){
  if(!slots.length)throw Error('Show at least one painted layer.')
  for(let c of clips){ensureKeys(c);
  let tracks={};animations[c.name]={bones:tracks}
+ for(const [i,[start,end]] of Object.entries(c.visibility||{})){
+  const id='part'+i
+  if(!attachments[id])continue
+  const attachment=[{time:0,name:start===0&&end>0?id:null}]
+  if(start>0&&start<end)attachment.push({time:start*c.duration/c.frames,name:id})
+  if(end>start&&end<=c.frames)attachment.push({time:end*c.duration/c.frames,name:null})
+  ;(animations[c.name].slots??={})[id]={attachment}
+ }
  bones.forEach((b,i)=>{
  let rotate=[],translate=[],n=c.frames*(c.curves?3:1)
  let parent=bones[b.parent]
